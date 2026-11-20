@@ -102,6 +102,14 @@ becomes a `demo` workspace such as `projects/abcd-ot-poc/`, display name
 
 ## Route requests
 
+Space/App clone, production-to-dev migration, continuation on a cloned dev
+Space, release back to production and recovery route directly to LeBa using
+`../ke-engineer-leba/references/migration-and-release.md`. Reuse the validated
+project's baseline, environment mapping and scoped approvals; ask only for
+missing target/data-scope facts. Advice remains offline; clone does not imply
+data transfer or production changes. Invite SA/BA/PM only for actual unresolved
+design, business or coordination needs; Mit verifies the executed scope.
+
 Structure/Database Design template creation or BA review uses the BA's
 `../ke-ba-teo/references/database-design-v3.md` and document writer for XLSX.
 An explicit build from an accepted workbook routes directly to LeBa with that

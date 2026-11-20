@@ -138,7 +138,10 @@ tool configured for exposure is not proof that it is loaded in the active
 session. If the loaded server genuinely does not publish a needed operation,
 explain the capability gap once and offer an explicitly approved official path.
 If a tool times out or still fails after one corrected call, report the exact
-failure and stop instead of reverse-engineering the runtime.
+failure and stop mutation retries instead of reverse-engineering the runtime.
+For an uncertain write outcome, scoped read-only reconciliation through
+available supported tools is allowed before deciding whether it is safe to
+resume; never repeat a create/write blindly or expand the authorized scope.
 
 MCP is the default channel, not the exclusive channel. A real upstream MCP
 capability gap is not a Kintone platform limitation; a user-configured tool

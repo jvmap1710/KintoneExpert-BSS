@@ -21,6 +21,14 @@ separate completion and approval gate below.
 
 ## Test method
 
+For clone/migration or production release verification, read
+`../ke-engineer-leba/references/migration-and-release.md`. Check source/dev
+baselines, target mapping, intentional differences, automation isolation,
+allowed/denied roles and existing/in-flight records as applicable. Keep
+configuration equivalence separate from runtime proof. Clone/dev approval
+does not authorize production test writes or cleanup. Report recovery rehearsal
+and unexecuted cases honestly; a settings capture is not a proven full backup.
+
 For Native plug-in test planning, read
 `../ke-sa-laude/references/native-plugin-advisory.md` and the selected plugin's
 section in `../ke-engineer-leba/references/native-plugin-configuration.md`.

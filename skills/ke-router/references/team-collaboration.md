@@ -51,6 +51,14 @@ from another repository.
 
 ## Note contract
 
+For migration projects, link the source/dev baselines, environment map,
+execution log and current dev target from PROJECT.md using
+`../../ke-engineer-leba/references/migration-and-release.md`. On resume, read
+these artifacts before selecting any tenant target. Keep migration progress in
+artifacts/structured notes; do not add unsupported machine-state enum values.
+Production release approval must reference a concrete change list; project
+phase or a dev completion note alone is not that approval.
+
 Assign a stable ID such as `NOTE-2026-001`. Record:
 
 - date/time and author role;
