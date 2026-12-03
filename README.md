@@ -1,6 +1,6 @@
 # KE — Kintone Expert Kit
 
-> **Beta `1.0.23-beta.4` — chỉ dùng có giám sát; chưa sẵn sàng cho production.**
+> **Beta `1.0.24-beta.1` — chỉ dùng có giám sát; chưa sẵn sàng cho production.**
 > Chỉ dùng trong môi trường dev/test được phép, với dữ liệu synthetic và người vận
 > hành theo dõi. Không dùng cho production app hoặc dữ liệu production. Các ví dụ
 > cài đặt bên dưới pin đúng beta tag này.
@@ -94,14 +94,14 @@ Yêu cầu:
 Mở terminal tại thư mục muốn cài KE và chạy:
 
 ```powershell
-npx github:jvmap1710/KintoneExpert-BSS#v1.0.23-beta.4 install
+npx github:jvmap1710/KintoneExpert-BSS#v1.0.24-beta.1 install
 ```
 
 Nâng một Kit đã cài mà vẫn giữ cấu hình và project:
 
 ```powershell
-npx github:jvmap1710/KintoneExpert-BSS#v1.0.23-beta.4 upgrade --dry-run
-npx github:jvmap1710/KintoneExpert-BSS#v1.0.23-beta.4 upgrade
+npx github:jvmap1710/KintoneExpert-BSS#v1.0.24-beta.1 upgrade --dry-run
+npx github:jvmap1710/KintoneExpert-BSS#v1.0.24-beta.1 upgrade
 ```
 
 Upgrade kiểm tra file KE đã bị sửa, backup dưới `.codex/ke-backups/`, migrate
@@ -127,14 +127,14 @@ Không chạy lại `install` để nâng phiên bản. Tại đúng thư mục 
 chạy dry-run trước:
 
 ```powershell
-npx github:jvmap1710/KintoneExpert-BSS#v1.0.23-beta.4 upgrade --dry-run
+npx github:jvmap1710/KintoneExpert-BSS#v1.0.24-beta.1 upgrade --dry-run
 ```
 
 Đọc các mục `conflicts`, `fromVersion`, `toVersion` và `backupRoot`. Nếu không
 có conflict ngoài dự kiến, chạy:
 
 ```powershell
-npx github:jvmap1710/KintoneExpert-BSS#v1.0.23-beta.4 upgrade
+npx github:jvmap1710/KintoneExpert-BSS#v1.0.24-beta.1 upgrade
 ```
 
 Upgrade xử lý cấu hình hiện có như sau:
@@ -185,9 +185,26 @@ hai là English; user có thể nhập tên ngôn ngữ bất kỳ. Nếu cần 
 nhập các ngôn ngữ cách nhau bằng dấu phẩy, ví dụ `English, Vietnamese`. KE sẽ
 tạo hai file riêng có cùng nội dung/version và suffix ngôn ngữ.
 
+## Dùng với Claude Code
+
+Từ `1.0.24-beta.1`, một thư mục cài KE dùng được cho cả Codex và Claude Code;
+hai bên dùng chung `skills/`, `projects/`, `.env` và trạng thái `.codex/ke-*`.
+Installer ghi thêm `.mcp.json` (3 MCP server: kintone, playwright,
+chrome-devtools), `CLAUDE.md` (import `AGENTS.md`) và `.claude/skills/` (adapter
+gọi đúng skill trong `skills/`). Nội dung riêng của bạn trong `.mcp.json` và
+`CLAUDE.md` được giữ nguyên khi upgrade.
+
+1. Mở thư mục đã cài trong Claude Code (CLI `claude` hoặc tab Code của app).
+2. Duyệt các project MCP server khi được hỏi, rồi kiểm tra bằng `/mcp`.
+3. Chào `hello` hoặc gọi thẳng skill, ví dụ `/ke-router`, `/ke-engineer-leba`.
+
+Quyền tool của Claude Code chỉ là lớp bảo vệ của host; mọi ghi, deploy, xóa và
+test data vẫn cần chấp thuận theo đúng phạm vi như khi dùng Codex. Bảng đối
+chiếu chi tiết: `skills/ke-router/references/host-compatibility.md`.
+
 ## Bắt đầu nhanh
 
-Sau khi cài và mở project trong Codex, có thể bắt đầu bằng `hello` hoặc mô tả
+Sau khi cài và mở project trong Codex hoặc Claude Code, có thể bắt đầu bằng `hello` hoặc mô tả
 thẳng mục tiêu. Lời chào và tư vấn offline không cần credentials, đăng nhập
 browser, tenant access hay workspace. Nếu user nêu yêu cầu rõ, KE xử lý trực
 tiếp thay vì bắt chọn menu. Có thể gọi thẳng Tèo (BA), LauDe (SA), LeBa
