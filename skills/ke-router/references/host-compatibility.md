@@ -1,0 +1,37 @@
+# Host compatibility (Codex and Claude Code)
+
+The KE Kit runs unchanged on two hosts. Rules in `AGENTS.md` and skills are
+host-neutral; this table maps the host-specific mechanics.
+
+| Topic | OpenAI Codex | Claude Code |
+| --- | --- | --- |
+| MCP config file | `.codex/config.toml` | `.mcp.json` |
+| Skill registration | `[[skills.config]]` entries | `.claude/skills/` adapters that load `skills/<name>/SKILL.md` |
+| Mention a skill | `$ke-xxx` | Invoke the skill by name |
+| Load MCP after setup | Trust the project, then reload Codex once | Approve the project MCP servers, check `/mcp`, restart the session |
+| Write approval | `default_tools_approval_mode = "writes"` | Per-tool permission prompts |
+| User tool restrictions | `enabled_tools` / `disabled_tools` | Permission deny rules / disabled MCP servers |
+| Shared state | `.codex/ke-*` | `.codex/ke-*` (same directory, used by both hosts) |
+| Live eval | `codex exec` (today) | Not yet available |
+
+## Rules that apply on both hosts
+
+- Host write approval (Codex `writes` mode or Claude Code permission prompts)
+  is a host safeguard only. It is never tenant authorization: every write
+  still needs current user approval for its exact operation, target, and data
+  scope, with separate gates for deployment, deletion, and synthetic test data.
+- User tool restrictions (Codex `enabled_tools`/`disabled_tools`, Claude Code
+  deny rules or disabled MCP servers) must be respected. Never bypass them
+  through REST, browser/UI, or shell. A restriction is not an upstream
+  capability gap and is not App/account authorization.
+- `--enable-all-tools` only concerns KE-managed Codex tool filters. Review
+  `upgrade --dry-run --enable-all-tools` first and pass it only with the
+  user's explicit choice; `--force` alone does not override those filters. It
+  does not override host-level rules. See
+  `first-use-and-routing.md`.
+- A server configured for exposure is not proof it is loaded in the active
+  session. Plan one consolidated host load/restart step after installation,
+  dependencies, MCP config, and local credentials are ready; do not request
+  stage-driven reloads or claim the agent can hot-load tools.
+- If the server is missing, report MCP blocked and ask only for the host's
+  load/restart step from the table above.

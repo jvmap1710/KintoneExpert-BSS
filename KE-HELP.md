@@ -8,7 +8,7 @@ khi công việc thực sự cần hoặc bạn yêu cầu.
 ## Bắt đầu lần đầu
 
 1. Cài đủ dependencies, hoàn tất cấu hình/credentials nếu cần tenant, rồi
-   trust project và reload Codex một lần để nạp chung MCP/skills. Cài mới
+   trust project và reload (Codex) hoặc duyệt MCP project, kiểm tra `/mcp` và restart phiên (Claude Code) một lần để nạp chung MCP/skills; xem `skills/ke-router/references/host-compatibility.md`. Cài mới
    chuẩn bị toàn bộ tool server cung cấp (build, deploy/status, browser, test
    records), không yêu cầu nạp thêm theo giai đoạn. Host policy hoặc lỗi startup
    vẫn có thể chặn; `--skip-deps` không phải trạng thái tool-ready.

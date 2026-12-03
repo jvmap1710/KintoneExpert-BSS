@@ -1,7 +1,8 @@
 # Kintone automation rules
 
-This repository connects Codex to Kintone through the official local MCP
-server. Use the `kintone` MCP tools for Kintone operations.
+This repository connects an AI agent host (OpenAI Codex or Claude Code) to
+Kintone through the official local MCP server. Use the `kintone` MCP tools for
+Kintone operations. Host differences: `skills/ke-router/references/host-compatibility.md`.
 
 ## Language preferences
 
@@ -113,86 +114,36 @@ not silently fall back to browser/REST. Explicit user-approved channel
 exceptions remain scoped to the named operation. Tool exposure never grants
 write, deployment, test-data or deletion permission.
 
-Demo/PoC and customer implementations use the `kintone` MCP tools exposed in
-the active Codex session. Before Kintone work, confirm those tools are
-available. For an explicit connection-check request, run the safe local config
+Use the `kintone` MCP tools exposed in the active host session (Codex or Claude
+Code; see `skills/ke-router/references/host-compatibility.md`). Before Kintone
+work, confirm those tools are available; a configured tool is not proof it is
+loaded. For an explicit connection-check request, run the safe local config
 check, scoped read-only API probe, and one published read-only MCP metadata
 call before reporting Config/API/MCP as PASS/FAIL/BLOCKED; a listed server
 alone is not MCP PASS. If the server is missing, finish requested diagnostics,
-then report MCP blocked and ask only for trust/reopen/restart. Do not recommend
-a fresh chat when MCP is loaded and its published tool list simply does not
-include the required operation.
+then report MCP blocked and ask only for the host's load/restart step. Do not
+recommend a fresh chat when MCP is loaded and its published tool list simply
+does not include the required operation.
 
-For a fresh KE setup, configure the installed MCP servers to expose all tools
-they publish, rather than installing a read-only `enabled_tools` allowlist.
-Keep Codex's `default_tools_approval_mode = "writes"` so write calls still use
-the host's write-approval flow. Tool exposure is not tenant authorization:
+A fresh KE setup exposes all tools the configured servers publish while the
+host still asks before writes. Tool exposure is not tenant authorization:
 discovery and analysis remain read-only by intent, and every write still needs
 current approval for its exact operation, target, and data scope. Deployment,
 deletion, and synthetic test-data gates remain separate.
 
-Respect any existing user-owned `enabled_tools` or `disabled_tools` restrictions.
-Do not silently broaden a customized config during upgrade or toggle a default
-read-only list on and off for each task. If a required tool is excluded by a
-deliberate customization, explain that policy limitation and ask before
-proposing a config change; do not bypass it through REST, browser/UI, or shell.
-An explicit `--enable-all-tools` upgrade option may replace KE-managed tool
-filters only after the user reviews the dry-run; `--force` alone does not
-override them. A customized filter is not an upstream capability gap and is
-not App/account-scoped authorization. Follow
+Respect user tool restrictions (Codex `enabled_tools`/`disabled_tools`, Claude
+Code permission deny rules or disabled MCP servers). Do not silently broaden a
+customized config during upgrade or toggle a default list per task. If a
+required tool is excluded, explain the limitation and ask before proposing a
+change; never bypass it through REST, browser/UI, or shell. A filter is not an
+upstream capability gap and is not App/account-scoped authorization. Follow
 `skills/ke-router/references/first-use-and-routing.md`.
 
-Do not inspect or modify `node_modules`, MCP `dist/` files, or package source to
-discover tool names or schemas. Do not construct JSON-RPC calls in the shell or
-start the MCP server manually. Use only the schema exposed by active tools. A
-tool configured for exposure is not proof that it is loaded in the active
-session. If the loaded server genuinely does not publish a needed operation,
-explain the capability gap once and offer an explicitly approved official path.
-If a tool times out or still fails after one corrected call, report the exact
-failure and stop mutation retries instead of reverse-engineering the runtime.
-For an uncertain write outcome, scoped read-only reconciliation through
-available supported tools is allowed before deciding whether it is safe to
-resume; never repeat a create/write blindly or expand the authorized scope.
-
-MCP is the default channel, not the exclusive channel. A real upstream MCP
-capability gap is not a Kintone platform limitation; a user-configured tool
-filter is not that gap and must not be bypassed. If the active MCP tools
-genuinely do not expose a supported Kintone operation, explain the gap once and
-offer an official UI/tool path or the official REST API. Do not switch silently. When
-the user approves REST for the named app and operation, that approval
-authorizes the scoped REST implementation; proceed without repeatedly asking
-the user to return to MCP or review the channel choice. REST still follows
-read-back, change-summary, deployment-approval, and secret-handling rules.
-
-MCP and REST may be combined operation-by-operation in the same implementation.
-Do not force the user to choose one channel for the whole build. For example,
-use MCP to create and configure an App, then use an approved official REST
-operation to upload and attach JavaScript when that operation is absent from
-the active MCP tools. Prefer staging all compatible changes in the pre-live
-App and deploying once. If the base App has already been deployed, treat the
-REST customization as a new pending change: read it back, summarize it, obtain
-deployment approval, deploy again, and poll to `SUCCESS`.
-
-For JavaScript/CSS customization, use the shared `customization:stage` runtime
-command. Do not generate an ad-hoc REST authentication or uploader script.
-Treat the Upload File `fileKey` as a temporary attachment input; verify the
-staged customization by PUT/GET revision, target, type, filename, content
-type, size, and preservation of existing entries rather than requiring the
-GET `fileKey` to equal the upload key. Never deploy when this read-back fails.
-
-Process Management is also available through official REST APIs even when MCP
-does not expose it. For an approved REST path, read the pre-live workflow,
-preserve every status/action outside the approved scope, update with the latest
-revision, read it back, and obtain deployment approval. Omitted statuses may
-be deleted, so never send a guessed or partial workflow definition. Use
-the shared `process:stage` command and
-`skills/ke-engineer-leba/references/process-management.md`.
-
-Kintone `preview` REST endpoints edit or read pre-live App settings. They do
-not provide a preview URL or a runtime form where records and JavaScript can be
-tested. Verify the pending configuration before deployment, obtain explicit
-deployment approval, deploy and poll to `SUCCESS`, then perform runtime tests
-against the live App with synthetic data.
+Never reverse-engineer MCP runtimes (`node_modules`, `dist/`, package source)
+or build JSON-RPC calls; use only the schemas exposed by active tools. Any
+approved REST/UI fallback, customization upload, Process Management, or
+`preview`-endpoint work follows
+`skills/ke-engineer-leba/references/channel-and-fallback.md`.
 
 ## Visible expert and role closure
 

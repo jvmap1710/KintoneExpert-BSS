@@ -156,56 +156,10 @@ template, codes or a PM/BA handoff when the supplied matrix is already clear.
 
 ## Complete capability inventory and approved loading
 
-After reviewing the design, inventory tools for the whole intended build,
-not only the first write. Use the capability table in
-`references/build-and-deploy-template.md` before requesting configuration
-approval. Cover applicable operations: Space inspection/creation and App
-placement; App creation; fields/layout/views; lookups/related records/actions;
-workflow/permissions; JavaScript/CSS attachment; read-back; deployment/status;
-browser runtime verification and Mit's scoped tests. Mark excluded operations
-`N/A` with a reason instead of using them outside the task. Fresh KE
-configuration exposes all tools published by configured servers; this does not
-authorize out-of-scope operations. App-write readiness alone does not establish
-Space or browser readiness.
-
-For each operation, list the exact server/tool name and published schema when
-available, proposed channel, target/environment, read/write effect, policy
-status, local dependency/config status, session-loaded status, approval, and
-verification evidence. Never invent a tool name from an operation label. Use
-active published schemas or a trusted upstream tool declaration to identify
-an exact candidate; otherwise mark it `UNRESOLVED` and explain the discovery
-blocker without reverse-engineering runtime internals. An upstream declaration
-is not proof that a tool is loaded in this session.
-
-Gather all known missing dependencies/servers into one reviewable configuration
-proposal. Include Playwright up front when Space UI work or runtime evidence
-requires it; DevTools remains diagnostic, not an automatic replacement.
-Preserve user-owned tool filters on upgrade. If a required tool is excluded,
-explain the limitation and ask before proposing a config change. Separate
-approval to install/configure/load tools from authority to perform tenant
-writes, deploy, delete, or create test records. Project creation or general
-plan approval alone does not approve security/config changes. Do not install
-dependencies or edit config silently.
-
-Once setup is authorized, apply the approved configuration and setup using the
-existing Kit tooling, preserving unrelated and user-owned settings. Keep
-`default_tools_approval_mode = "writes"`; tool exposure is not tenant
-authorization. Plan one consolidated host trust/reload/restart after all
-dependencies, configuration, and required local credentials are ready. Do not
-request stage-driven reloads or claim the agent can hot-load tools. If the host
-still fails, diagnose the observed issue and follow its required recovery.
-Resume by checking the entire inventory against tools actually exposed by the
-new session. Keep
-`INSTALLED`, `CONFIGURED`, `SESSION LOADED`, and `VERIFIED` distinct. Verify
-with safe schema/local checks and authorized scoped reads; do not issue dummy
-writes to test readiness. A loaded write tool is not an executed write PASS.
-
-Before the first dependent write, report remaining blockers and do not label
-the whole build ready while a required capability is unavailable. An approved,
-independent subset may proceed only with the remainder explicitly blocked.
-If scope changes, update the inventory and seek approval only for the new
-configuration/operation delta. Do not toggle tool filters for ordinary tasks;
-preserve any custom filter unless the user explicitly approves changing it.
+Before the first write, inventory every tool needed for the whole build with
+exact server/tool names, channel, policy and session-loaded status, and one
+consolidated approved load/restart; never invent tool names or toggle user
+filters. Follow `references/capability-inventory.md` (all rules apply).
 
 ## Guardrails
 
@@ -237,143 +191,18 @@ unexpected, or will be used to scope a write.
 
 ## Runtime access
 
-Only when live Kintone access is needed, tell the user that credentials belong
-in `platform/ke-kintone-mcp/.env`; never request secrets in chat or print their
-values. On an explicit MCP/connection-check request, run the local check and,
-when target details are known, the existing read-only API probe plus one
-published read-only MCP metadata call for the named App. A listed MCP server
-alone is not `MCP: PASS`; no record reads are needed. Report Config/API/MCP
-separately as `PASS`, `FAIL`, or `BLOCKED`. The request authorizes only these
-minimal diagnostics; do not require a separate full test plan or hand routine
-commands to the user. The API probe only accepts `--environment test`; never
-infer an environment or relabel production as test. Ask only for missing
-target details. API-token auth requires a known `--app <APP_ID>`; username/
-password auth may omit it, reading at most one App. A named-App MCP metadata
-read also needs that App ID; report MCP blocked and ask only for the missing
-App when it is unknown. Use `--guest-space <SPACE_ID>` only for a known guest
-space. The required `--approved-test-plan` value refers to the actual current
-request, not a fabricated plan or broader approval. For example:
+Credentials live only in `platform/ke-kintone-mcp/.env`; never request or
+print secrets. For connection checks, report Config/API/MCP separately; a
+listed server is not `MCP: PASS`. Never bypass a user tool restriction with the
+probe, REST, UI, or shell. Follow `references/runtime-access.md` and
+`references/runtime-authorization.md`.
 
-```powershell
-npm --prefix platform/ke-kintone-mcp run check
-npm --prefix platform/ke-kintone-mcp run test:connection -- --environment test --approved-test-plan "current user request: check connection"
-```
+## Web form layout, field groups, icons and sample records
 
-Add `--app <APP_ID>` only when known (required for API-token auth). For a
-known App, include `--app <APP_ID>`; add `--guest-space <SPACE_ID>` only when
-that guest-space target is also known.
-
-If MCP is absent, or no suitable published metadata tool/scope is available,
-finish safe requested diagnostics and report `MCP: BLOCKED`; ask only for
-trust/reopen/restart when the server itself is missing. Do not inspect runtime
-internals or use the probe to bypass a user-configured MCP tool filter.
-
-Let Codex start the configured `kintone` MCP server for normal Kintone
-operations. Keep the credential file and shared runtime dependencies under
-`platform/ke-kintone-mcp/`; keep project-specific source, customizations, and
-authorization artifacts with the active project, not in the shared runtime.
-For REST staging writes, follow `references/runtime-authorization.md`: each
-authorization file must reflect current explicit user approval and bind one
-operation, target, and exact limits; its reference string is not approval.
-
-Before inspecting or building an app, verify that the active session exposes
-the required `kintone` MCP tools. For a missing server, follow requested-check
-diagnostics above or report the specific host recovery indicated by the
-observed state. Fresh setup exposes all tools published by configured servers
-and keeps `default_tools_approval_mode = "writes"`; this does not replace
-operation-scoped user approval. Preserve existing user-owned `enabled_tools`
-or `disabled_tools` filters. If one excludes a required tool, ask before
-proposing a change. To opt an existing KE-managed config into all tools, review
-`upgrade --dry-run --enable-all-tools` first, then pass `--enable-all-tools` to
-upgrade only with the user's explicit choice; `--force` alone does not override
-the filter. Never bypass a custom restriction through REST, UI, or shell. Only
-an operation genuinely absent from the loaded server's published tools is an
-upstream capability gap.
-
-Never read `node_modules`, `@kintone/mcp-server/dist`, or package source to
-reverse-engineer tools. Never emulate MCP with shell JSON-RPC or bypass it with
-an unapproved REST call. For a parameter error, use the tool schema supplied by
-the active session and make at most one corrected call. For an unavailable
-tool, timeout, or repeated failure, return the exact error and the preflight
-commands; do not continue investigating runtime internals. Stop mutation
-retries; use supported scoped reads to reconcile an uncertain write outcome
-before resuming under the existing approval.
-
-## Web form layout and expanded field groups
-
-For a faithful clone, preserve the observed source layout and group expansion
-settings as the design baseline. The defaults below apply to new designs or
-explicitly authorized layout changes, not incidental migration redesign.
-
-For new builds and authorized form-layout changes, use horizontal space where
-it improves readability and reduces unnecessary vertical scrolling. Place
-related short fields on the same native form row with sensible widths; keep
-the business reading order and section hierarchy. Give long text, rich text,
-attachments, and wide tables enough room. Do not impose a fixed column count,
-squeeze labels/inputs, or trade vertical scrolling for horizontal overflow.
-Respect explicit design requirements and check the intended web viewport;
-check narrower/mobile views when they are in scope. Prefer native layout,
-not custom CSS/JavaScript merely to compact the form. Do not redesign reused
-Apps outside the approved scope.
-
-For every Field Group (`GROUP`) created or configured in scope, explicitly
-enable **Show fields in this group** so it is expanded by default. For field
-settings, this is `openGroup: true`; verify the active tool schema rather
-than guessing parameters. Collapse a group only when the supplied design file
-explicitly documents that exception; cite the file/section and affected group.
-No note means expanded, including groups containing less frequently used
-fields. Collapsed is not hidden or access-controlled: preserve permissions and
-any documented conditional visibility separately. Do not confuse Field Group
-with Group Selection (`GROUP_SELECT`).
-See the official [Update Form Fields](https://kintone.dev/en/docs/kintone/rest-api/apps/form/update-form-fields/)
-reference for `openGroup`; this mapping does not authorize switching channels.
-
-Read back both layout rows/widths and GROUP field settings before deployment;
-`openGroup` belongs to field settings, not a guessed layout property. Include
-these choices and exceptions in the pending-change summary. After approved
-deployment, use Playwright to check the affected form's initial group state,
-label readability and scroll/overflow at the agreed viewport. Do not claim UI
-PASS from configuration alone, and do not save synthetic records without the
-separate sample/test-data authorization below.
-
-## New-App icons and optional sample records
-
-For cloned Apps, preserve the captured source icon unless a change is included
-in the approved migration plan. Creating the clone does not trigger redesign.
-
-Include a suitable icon for each newly created App in the proposed build
-scope. After App creation, select a native icon available on the tenant that
-matches the App's business purpose (for example people for Employee Master,
-a ticket for requests, or a tool for work orders). Respect supplied branding;
-do not change icons of reused Apps unless explicitly included in scope. No
-external images, paid assets, or custom uploads are implied by this default.
-
-Inspect the published general-settings tool schema or the approved UI path;
-never invent an icon identifier or assume an icon-setting tool is available.
-Prefer staging the icon before the initial deployment, then read it back and
-include it in the pending-change summary. If it requires a later settings
-change, retain the normal read-back/deploy gates. If the approved channel
-cannot set it, report icon selection `BLOCKED`, not complete, and offer a
-supported path without bypassing policy. Verify the released icon using
-settings evidence and Playwright when the claim depends on its appearance.
-
-Never create sample/demo/seed records merely because the user requested a
-build, Demo/PoC, icon selection, or release. Create records only on an explicit
-request or acceptance of a concrete sample-data proposal, with the named
-Apps, environment, quantity, and purpose resolved. An explicitly approved
-scoped smoke test may already authorize its required synthetic records; do
-not ask the same approval again. Quick Verification does not implicitly
-authorize record creation. Use synthetic data, respect dependencies and
-automation side effects, and do not delete records without separate approval.
-
-After deployment reaches `SUCCESS`, icons are verified, and required Quick
-Verification is reported, proactively offer sample data once if no prior
-request/decision exists. For example: "Would you like synthetic sample
-records? I can propose the Apps, counts, and scenarios before creating them."
-Wait for an explicit request/acceptance; silence or general release approval
-is not consent. Keep the released App usable with no sample data, report
-whether records were not requested, declined, or created under approval, and
-do not claim an unrun smoke test passed.
+For new builds, use native horizontal layout, expand every Field Group
+(`openGroup: true`) unless the design file documents an exception, give each
+new App a suitable native icon, and never create sample records without
+explicit approval. Follow `references/app-build-details.md` (all rules apply).
 
 ## Implementation boundary
 
@@ -392,6 +221,9 @@ user, but do not infer install/update/deploy permission from a recommendation.
 For a registration-gated download, ask the current user for the form's required
 information and submission/terms consent; never reuse the Kit author's personal
 profile. Keep those details out of shared skills, knowledge bases and Git.
+
+For approved REST/UI fallbacks, JavaScript/CSS staging, Process Management and
+preview endpoints, follow `references/channel-and-fallback.md`.
 
 Use `references/build-and-deploy-template.md` to keep the baseline, approved
 scope, change inventory, execution channel, read-back, deployment gate,

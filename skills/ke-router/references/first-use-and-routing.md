@@ -100,9 +100,10 @@ storage.
 Credentials, admin roles, a configured default, or prior approvals are not
 authority for the current task. Follow the user's current scope and approval
 for each operation. A fresh KE setup exposes all tools published by its
-configured MCP servers and keeps Codex's `default_tools_approval_mode` set to
-`writes`. This makes schemas available while preserving host write approval;
-it does not authorize tenant actions. Discovery and analysis are read-only by
+configured MCP servers while the host keeps its write-approval flow (Codex
+`default_tools_approval_mode = "writes"`, Claude Code per-tool permission
+prompts; see `host-compatibility.md`). This makes schemas available while
+preserving host write approval; it does not authorize tenant actions. Discovery and analysis are read-only by
 intent. Every write still needs current approval for its exact operation,
 target, and data scope, with separate gates for deployment, deletion, and
 synthetic test data.
@@ -120,8 +121,9 @@ override the filters. A custom filter is not an upstream capability gap or
 App/account authorization.
 
 A tool configured for exposure is not proof it is loaded in this session;
-verify the active published inventory. Plan one consolidated trust/reload
-after installation, dependencies, MCP config, and any required local
+verify the active published inventory. Plan one consolidated host load/restart step (Codex: trust and reload;
+Claude Code: approve project MCP servers, check `/mcp`, restart; see
+`host-compatibility.md`) after installation, dependencies, MCP config, and any required local
 credentials are ready. If the host still fails to load a server or tool,
 diagnose that observed failure and request only the recovery it requires; do
 not promise one reload works in every host or repeat stage-driven reloads for

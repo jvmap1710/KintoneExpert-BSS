@@ -1,4 +1,4 @@
 interface:
-  display_name: "Mít - QA Tester"
+  display_name: "MÃ­t - QA Tester"
   short_description: "Quick-verify LeBa changes and run approved tests."
   default_prompt: "Use $ke-tester-mit to quick-verify this LeBa change or run the approved Kintone test scope."

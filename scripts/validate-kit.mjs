@@ -636,8 +636,11 @@ for (const server of ["playwright", "chrome-devtools"]) {
     failures.push(`.codex/config.toml: ${server} MCP is not registered`);
   }
 }
-if (!agentsRules.includes("MCP is the default channel, not the exclusive channel")) {
-  failures.push("AGENTS.md: MCP-first fallback contract is missing");
+const channelFallback = await readText(
+  "skills/ke-engineer-leba/references/channel-and-fallback.md",
+);
+if (!channelFallback.includes("MCP is the default channel, not the exclusive channel")) {
+  failures.push("channel-and-fallback.md: MCP-first fallback contract is missing");
 }
 if (!engineerSkill.includes("without another channel-choice review")) {
   failures.push("ke-engineer-leba: approved REST execution contract is missing");

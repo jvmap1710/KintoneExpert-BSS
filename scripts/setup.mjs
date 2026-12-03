@@ -18,7 +18,7 @@ try {
 }
 
 console.log("First use:");
-console.log("1. Open and trust this repository in Codex, then describe your goal in natural language.");
+console.log("1. Open and trust this repository in Codex (or approve its project MCP servers in Claude Code and restart the session), then describe your goal in natural language.");
 console.log("2. Say hello for KE's eight entry choices, or address a suitable expert directly (for example, 'Tèo, review this process').");
 console.log("3. Offline advice, requirements, and architecture work do not need Kintone credentials or a browser sign-in.");
 console.log("4. For persistent project work, KE will summarize a new project's identity and objective, wait for your confirmation, then create the workspace folders. A greeting or ad-hoc answer creates no project.");
