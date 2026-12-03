@@ -27,7 +27,17 @@ live tenant/browser acceptance run passes on both hosts.
   intake findings for BA-filled Structure/Permissions) and
   `scripts/workbook-read.mjs` (JSON with cell refs, output only to stdout or a
   project `private/` folder). Shared XLSX reader replaces duplicated parsers.
-- Routing corpus grows from 14 to 28 cases (adds `DocumentWriter`); live eval
+- BA-returned Workflow workbook goes straight to LeBa: `--returned` check
+  (BA style edits are warnings) with `--baseline` diff against the KE draft,
+  then one change-summary approval before configuring; deploy stays separate.
+- Readiness: `node scripts/ke-readiness.mjs` checks Node, dependencies, host
+  config for both hosts, `.env` key names, TLS (incl. inherited environment),
+  tenant role, OfficeCLI and Chrome, and lists everything to ask the user once.
+- Access: `skills/ke-router/references/kintone-access-setup.md` maps work to
+  required Kintone permissions and auth method; read-only App probe
+  `npm --prefix platform/ke-kintone-mcp run access:probe` reports App view/
+  management and record view/edit/delete (`UNKNOWN` is never PASS).
+- Routing corpus grows from 14 to 29 cases (adds `DocumentWriter`); live eval
   supports `--host claude`.
 
 ## Verification and limits
