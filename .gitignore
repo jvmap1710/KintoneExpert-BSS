@@ -9,6 +9,7 @@ dist/
 .codex/ke-backups/
 .codex/ke-last-migration.json
 .codex/ke-eval-results/
+.claude/settings.local.json
 *.tgz
 .env
 .env.*

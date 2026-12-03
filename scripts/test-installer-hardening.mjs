@@ -40,6 +40,12 @@ async function filesBelow(root, relative = "") {
 async function makePayload({ omitNotesTemplate = false, failMigrationLate = false } = {}) {
   const payload = [
     ["AGENTS.md", "# KE instructions\n"],
+    ["CLAUDE.md", "@AGENTS.md\n"],
+    [".mcp.json", JSON.stringify({ mcpServers: {
+      kintone: { command: "node", args: ["platform/ke-kintone-mcp/scripts/start-mcp.mjs"] },
+      playwright: { command: "node", args: ["platform/ke-browser-mcp/scripts/launch-playwright.mjs"] },
+      "chrome-devtools": { command: "node", args: ["x.js"] },
+    } }, null, 2) + "\n"],
     ["KE-HELP.md", "KE help payload\n"],
     ["gitignore.template", "# KE ignore rules\n"],
     [".codex/config.toml", [
@@ -102,6 +108,7 @@ async function testPackageTemplatePrivacy() {
     ".gitignore",
     "package.json",
     "cli/ke-installer.mjs",
+    "scripts/sync-claude-skills.mjs",
     builderPath,
   ]);
   for (const relative of payloadPaths) {

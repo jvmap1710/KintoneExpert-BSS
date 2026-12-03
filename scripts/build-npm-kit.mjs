@@ -2,13 +2,22 @@ import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises"
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
+import { spawnSync } from "node:child_process";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const destination = path.join(root, "dist");
 
+const adapterCheck = spawnSync(process.execPath, [path.join(root, "scripts", "sync-claude-skills.mjs"), "--check"], { cwd: root, encoding: "utf8" });
+if (adapterCheck.status !== 0) {
+  throw new Error(`Claude skill adapters are stale; refusing to build.\n${adapterCheck.stdout}${adapterCheck.stderr}`);
+}
+
 const payload = [
   ".codex/config.toml",
+  ".mcp.json",
+  ".claude/skills",
   "AGENTS.md",
+  "CLAUDE.md",
   "KE-HELP.md",
   "platform/ke-browser-mcp/package-lock.json",
   "platform/ke-browser-mcp/package.json",

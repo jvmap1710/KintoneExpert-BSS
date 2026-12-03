@@ -75,7 +75,8 @@ for (const dir of await listDirectories(claudeSkillsDir)) {
 
 for (const [dir, content] of expected) {
   const target = path.join(claudeSkillsDir, dir, "SKILL.md");
-  const current = await readIfExists(target);
+  const rawCurrent = await readIfExists(target);
+  const current = rawCurrent === null ? null : rawCurrent.replace(/\r\n?/g, "\n");
   if (current === content) continue;
   failures.push(`${current === null ? "Missing" : "Different"}: .claude/skills/${dir}/SKILL.md`);
   if (!checkOnly) {

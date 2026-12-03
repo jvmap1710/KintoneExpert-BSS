@@ -70,6 +70,11 @@ Options:
   --dry-run           Show an upgrade plan without changing files
   --help              Show this help
   --version           Show the package version
+
+Hosts (both layouts are installed side by side):
+  Codex        trust the project and reload Codex once.
+  Claude Code  open the folder in Claude Code, approve the project MCP servers
+               (kintone, playwright, chrome-devtools), then check /mcp.
 `);
 }
 
@@ -187,6 +192,72 @@ function mergeManagedContent(current, sourceContent, label) {
   const after = finish + end.length;
   const result = `${current.slice(0, start)}${managed}${current.slice(after)}`;
   return result.endsWith("\n") ? result : `${result}\n`;
+}
+
+const mcpFilePath = ".mcp.json";
+const mcpServerKeys = ["kintone", "playwright", "chrome-devtools"];
+
+function canonicalJson(value) {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (value && typeof value === "object") {
+    return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+function isPlainObject(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function keMcpEntries(sourceContent) {
+  let source;
+  try { source = JSON.parse(sourceContent.toString("utf8")); }
+  catch { throw new Error("Embedded .mcp.json is not valid JSON."); }
+  const entries = {};
+  for (const key of mcpServerKeys) {
+    const entry = source?.mcpServers?.[key];
+    if (!isPlainObject(entry)) throw new Error(`Embedded .mcp.json is missing server ${key}.`);
+    entries[key] = entry;
+  }
+  return { source, entries };
+}
+
+function mcpEntryHashes(entries) {
+  return Object.fromEntries(mcpServerKeys.map((key) => [key, digestContent(canonicalJson(entries[key]))]));
+}
+
+function mcpAggregateHash(entries) {
+  return digestContent(canonicalJson(Object.fromEntries(mcpServerKeys.map((key) => [key, entries[key]]))));
+}
+
+// Merge KE servers into a user's .mcp.json. Fails closed on invalid JSON (never overridden by --force)
+// and on same-named servers that KE did not install; --force only replaces such colliding servers.
+function mergeMcpJson(currentText, sourceContent, previousHashes, force) {
+  const { source, entries } = keMcpEntries(sourceContent);
+  const render = (value) => `${JSON.stringify(value, null, 2)}\n`;
+  if (!currentText.trim()) return { merged: render(source), entries };
+  let current;
+  try { current = JSON.parse(currentText.replace(/^\uFEFF/u, "")); }
+  catch (error) { throw new Error(`Existing .mcp.json is not valid JSON (${error.message}). No files changed; fix or move the file, then retry. --force does not override this.`); }
+  if (!isPlainObject(current)) throw new Error("Existing .mcp.json must be a JSON object. No files changed.");
+  if (current.mcpServers !== undefined && !isPlainObject(current.mcpServers)) {
+    throw new Error("Existing .mcp.json \"mcpServers\" must be a JSON object. No files changed.");
+  }
+  const servers = current.mcpServers ?? {};
+  const newHashes = mcpEntryHashes(entries);
+  const collisions = [];
+  for (const key of mcpServerKeys) {
+    if (!Object.hasOwn(servers, key)) continue;
+    const hash = digestContent(canonicalJson(servers[key]));
+    if (hash === newHashes[key] || (previousHashes && hash === previousHashes[key])) continue;
+    collisions.push(key);
+  }
+  if (collisions.length && !force) {
+    throw new Error(`Existing .mcp.json server(s) ${collisions.join(", ")} differ from the KE-managed definition and were not installed unmodified by KE. No files changed. Rename your server(s), or re-run with --force only if KE should replace them.`);
+  }
+  for (const key of mcpServerKeys) servers[key] = entries[key];
+  current.mcpServers = servers;
+  return { merged: render(current), entries };
 }
 
 function uncommentTomlLine(line) {
@@ -554,9 +625,24 @@ function validateManifest(manifest) {
       if (typeof hash !== "string" || !/^[a-f0-9]{64}$/u.test(hash)) throw new Error(`Cannot upgrade: manifest hash for ${key} is malformed.`);
     }
   }
+  if (manifest.mcpEntryHashes !== undefined) {
+    if (!isPlainObject(manifest.mcpEntryHashes)) throw new Error("Cannot upgrade: manifest mcpEntryHashes is malformed.");
+    for (const [key, hash] of Object.entries(manifest.mcpEntryHashes)) {
+      if (!mcpServerKeys.includes(key) || typeof hash !== "string" || !/^[a-f0-9]{64}$/u.test(hash)) {
+        throw new Error(`Cannot upgrade: manifest MCP hash for ${key} is malformed.`);
+      }
+    }
+  }
   parseVersion(manifest.version);
   return { ...manifest, schemaVersion };
 }
+
+const managedMarkerDefinitions = [
+  ["AGENTS.md", "PROJECT INSTRUCTIONS"],
+  ["gitignore.template", "GITIGNORE"],
+  [".codex/config.toml", "CODEX CONFIG"],
+  ["CLAUDE.md", "CLAUDE INSTRUCTIONS"],
+];
 
 function payloadDestination(file) {
   return file.path === "gitignore.template" ? ".gitignore" : safeRelative(file.path);
@@ -657,7 +743,7 @@ async function collectPreflight(target, isUpgrade, force, enableAllTools = false
   if (await exists(journalPath)) throw new Error("A prior install transaction needs recovery. Run `npx kintone-expert-bss recover --directory <path>` first.");
   const previousManifest = await readUpgradeManifest(target, isUpgrade);
   const mergedFiles = new Map();
-  const managedDefinitions = [["AGENTS.md", "PROJECT INSTRUCTIONS"], ["gitignore.template", "GITIGNORE"], [".codex/config.toml", "CODEX CONFIG"]];
+  const managedDefinitions = managedMarkerDefinitions;
   for (const [payloadPath, label] of managedDefinitions) {
     const source = payloadFiles.find((file) => file.path === payloadPath);
     if (!source) throw new Error(`Embedded payload is missing ${payloadPath}.`);
@@ -685,8 +771,17 @@ async function collectPreflight(target, isUpgrade, force, enableAllTools = false
     mergedFiles.set(payloadPath, { destination: relative, content, merged });
   }
 
+  {
+    const source = payloadFiles.find((file) => file.path === mcpFilePath);
+    if (!source) throw new Error(`Embedded payload is missing ${mcpFilePath}.`);
+    const destination = path.join(target, mcpFilePath);
+    const current = await exists(destination) ? await readFile(destination, "utf8") : "";
+    const { merged, entries } = mergeMcpJson(current, source.content, previousManifest?.mcpEntryHashes, force);
+    mergedFiles.set(mcpFilePath, { destination: mcpFilePath, content: source.content, merged, mcpEntries: entries });
+  }
+
   const conflicts = [];
-  const mergePaths = new Set(managedDefinitions.map(([filePath]) => filePath));
+  const mergePaths = new Set([...managedDefinitions.map(([filePath]) => filePath), mcpFilePath]);
   for (const file of payloadFiles) {
     if (mergePaths.has(file.path)) continue;
     const destination = path.join(target, payloadDestination(file));
@@ -1157,17 +1252,14 @@ async function installerMain() {
     }
 
     const fileHashes = {};
-    const managedLabels = new Map([
-      ["AGENTS.md", "PROJECT INSTRUCTIONS"],
-      ["gitignore.template", "GITIGNORE"],
-      [".codex/config.toml", "CODEX CONFIG"],
-    ]);
+    const managedLabels = new Map(managedMarkerDefinitions);
     for (const file of payloadFiles) {
       const merged = preflight.mergedFiles.get(file.path);
-      fileHashes[file.path] = merged
-        ? digestContent(Buffer.from(managedBlock(merged.content, managedLabels.get(file.path)), "utf8"))
-        : await digest(path.join(target, payloadDestination(file)));
+      if (merged?.mcpEntries) fileHashes[file.path] = mcpAggregateHash(merged.mcpEntries);
+      else if (merged) fileHashes[file.path] = digestContent(Buffer.from(managedBlock(merged.content, managedLabels.get(file.path)), "utf8"));
+      else fileHashes[file.path] = await digest(path.join(target, payloadDestination(file)));
     }
+    const mcpEntries = preflight.mergedFiles.get(mcpFilePath).mcpEntries;
     const manifest = {
       schemaVersion: manifestSchemaVersion,
       package: packageName,
@@ -1175,6 +1267,7 @@ async function installerMain() {
       installedAt: new Date().toISOString(),
       files: payloadFiles.map((file) => file.path).filter((file) => file !== "gitignore.template").concat(".gitignore"),
       fileHashes,
+      mcpEntryHashes: mcpEntryHashes(mcpEntries),
       previousVersion: preflight.previousManifest?.version,
       dependencies: skipDependencies ? "skipped" : "installed",
       backupRoot: isUpgrade ? backupRootRelative : undefined,
@@ -1197,7 +1290,8 @@ async function installerMain() {
     console.log("2. For an API token, prepare and approve a named test-tenant plan, then run: npm --prefix platform/ke-kintone-mcp run test:connection -- --environment test --approved-test-plan <APPROVAL_REFERENCE> --app <APP_ID>");
     console.log("3. Run: npm --prefix platform/ke-kintone-mcp run check");
     console.log("4. Run: npm --prefix platform/ke-office-cli run check");
-    console.log("5. After dependencies/config/credentials are ready, trust this project and reload Codex once to load all configured MCP servers/tools together (build, deploy/status, browser, record tests). Host policy/startup failures can still block loading.");
+    console.log("5. After dependencies/config/credentials are ready, Codex: trust this project and reload once to load all configured MCP servers/tools together (build, deploy/status, browser, record tests). Host policy/startup failures can still block loading.");
+    console.log("   Claude Code: open this folder in Claude Code, approve the project MCP servers (kintone, playwright, chrome-devtools) when prompted, then check /mcp.");
     console.log("   Loaded tools are not permission to write: inspect read-only unless the current task authorizes the exact changes; deploy/delete/test-data gates still apply.");
     if (skipDependencies) console.log("   Dependencies were skipped: install all runtime dependencies before that reload; this installation is not tool-ready yet.");
     console.log('6. In a new chat, say "hello", "hi", or "xin chào"; a clear goal can be described directly.');
