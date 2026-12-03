@@ -17,6 +17,8 @@
     "dev:install": "npm --prefix platform/ke-kintone-mcp ci && npm --prefix platform/ke-browser-mcp ci && npm --prefix platform/ke-office-cli ci",
     "setup": "node scripts/setup.mjs",
     "validate": "node scripts/validate-kit.mjs",
+    "claude:sync": "node scripts/sync-claude-skills.mjs",
+    "claude:check": "node scripts/sync-claude-skills.mjs --check",
     "test": "npm run test:flow && npm run test:workflow-template && npm run test:structure-template && npm run test:permission-template && npm run test:template-library && npm run test:installer-hardening && npm run test:setup && npm run test:state && npm run eval:contract && npm run test:runtime",
     "test:template-library": "node scripts/test-template-library.mjs",
     "test:structure-template": "node scripts/test-structure-template.mjs",

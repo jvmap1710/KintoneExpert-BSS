@@ -1,0 +1,21 @@
+{
+  "mcpServers": {
+    "kintone": {
+      "command": "node",
+      "args": ["platform/ke-kintone-mcp/scripts/start-mcp.mjs"]
+    },
+    "playwright": {
+      "command": "node",
+      "args": ["platform/ke-browser-mcp/scripts/launch-playwright.mjs"]
+    },
+    "chrome-devtools": {
+      "command": "node",
+      "args": [
+        "platform/ke-browser-mcp/node_modules/chrome-devtools-mcp/build/src/bin/chrome-devtools-mcp.js",
+        "--no-usage-statistics",
+        "--no-performance-crux",
+        "--redact-network-headers"
+      ]
+    }
+  }
+}
