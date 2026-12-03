@@ -40,10 +40,17 @@ write still follows the Environment safety rules in `AGENTS.md`.
 
 ## How to verify
 
-1. `node scripts/ke-readiness.mjs` - offline readiness (config keys, TLS, dependencies, host files). Asks once for all missing items.
+1. `node scripts/ke-readiness.mjs` - offline readiness (config keys, TLS, dependencies, host files). Asks once for all missing items and ends with one verdict
+   line (READY / NEEDS INPUT / BLOCKED); `--strict` exits 1 unless READY. It also reports
+   where an insecure `NODE_TLS_REJECT_UNAUTHORIZED` comes from (.env, user, machine, or
+   inherited from the launching app).
+   For a fresh install with unknown tenant role, `npm --prefix platform/ke-kintone-mcp run test:connection -- --read-only --approved-read-scope "<current user request>" [--app <ID>]`
+   is a GET-only connection check that needs no `--environment`.
 2. `npm --prefix platform/ke-kintone-mcp run access:probe -- --app <ID> --approved-read-scope "<current user request>"` -
    read-only GET probe for one App: App view, App management, record view, and
    edit/delete rights on one sample record. Add `--guest-space <ID>` when needed.
+   A newly added, undeployed App returns 404 on live endpoints; the probe then reports
+   "App not deployed yet - probe after first deploy".
 3. Record add, App create and Space create cannot be verified read-only; they
    report `UNKNOWN`. `UNKNOWN` is not `PASS`: keep it unverified until a
    separately approved write proves it.

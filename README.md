@@ -268,8 +268,12 @@ Kiểm tra mức sẵn sàng toàn bộ (Node, dependency, cấu hình host, `.e
 OfficeCLI, Chrome) trong một lần, chỉ đọc và không gọi mạng:
 
 ```powershell
-node scripts/ke-readiness.mjs
+node scripts/ke-readiness.mjs          # thêm --strict để thoát mã 1 nếu chưa READY
 ```
+
+Kết quả có một dòng kết luận `Overall: READY / NEEDS INPUT / BLOCKED`. Với TLS,
+nó chỉ ra biến `NODE_TLS_REJECT_UNAUTHORIZED` đến từ đâu (.env, user, machine hay kế
+thừa từ app đã mở phiên) và cách gỡ.
 
 Quyền Kintone cần có tùy theo việc (chi tiết: `skills/ke-router/references/kintone-access-setup.md`):
 
@@ -288,7 +292,12 @@ App (chỉ GET, cần user chấp thuận phạm vi đọc; kết quả `UNKNOWN
 npm --prefix platform/ke-kintone-mcp run access:probe -- --app <APP_ID> --approved-read-scope "<yêu cầu hiện tại>"
 ```
 
-Chỉ chạy probe kết nối sau khi đã thống nhất tenant/environment, App scope và
+Khi chưa biết vai trò tenant (cài mới), kiểm tra kết nối chỉ-GET không cần `--environment`:
+`node platform/ke-kintone-mcp/scripts/test-connection.mjs --read-only --approved-read-scope "<yêu cầu hiện tại>" [--app <APP_ID>]`.
+App mới thêm chưa deploy sẽ trả 404 ở endpoint live; `access:probe` báo
+"App not deployed yet" thay vì lỗi.
+
+Chỉ chạy probe kết nối kiểu test sau khi đã thống nhất tenant/environment, App scope và
 test plan, rồi được user chấp thuận rõ ràng. Probe này dùng GET/read-only:
 
 ```powershell

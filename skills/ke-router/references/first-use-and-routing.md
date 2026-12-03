@@ -87,11 +87,12 @@ project workspace. For an explicit MCP/connection-check request, run the local
 config check and, when target details are known, the existing read-only test
 probe plus one published MCP read-only metadata call; a listed server alone
 is not `MCP: PASS`. Report Config/API/MCP as `PASS`, `FAIL`, or `BLOCKED`. The
-request authorizes only these minimal reads, not a full test plan. The API
-probe is test-only; never infer its environment or App ID. Ask only for missing
+request authorizes only these minimal reads, not a full test plan. The
+`test:connection` read-only probe (`--read-only --approved-read-scope`) works with an
+unknown tenant role; never infer an environment or App ID. Ask only for missing
 target details; API-token auth and named-App MCP metadata reads need a known
 App, while username/password auth can use the one-App probe. Its required
-`--approved-test-plan` value references the actual request only. Credentials belong in
+`--approved-read-scope` / `--approved-test-plan` value references the actual request only. Credentials belong in
 `platform/ke-kintone-mcp/.env`; never ask users to paste secrets into chat, a
 command, or a tracked file. For browser sign-in, let the user sign in
 manually; never request or expose passwords, cookies, tokens, or browser
@@ -105,7 +106,9 @@ state which permissions the requested work needs (read-only vs build vs
 deploy). Before the first write on an App, run the read-only access probe for
 that App (`npm --prefix platform/ke-kintone-mcp run access:probe -- --app <ID>
 --approved-read-scope "<current request>"`) and include its result in the
-capability inventory; `UNKNOWN` permissions stay unverified.
+capability inventory; `UNKNOWN` permissions stay unverified. A newly added App
+that is not deployed yet returns 404 on live endpoints; the probe reports "App
+not deployed yet - probe after first deploy" rather than an error.
 
 Credentials, admin roles, a configured default, or prior approvals are not
 authority for the current task. Follow the user's current scope and approval

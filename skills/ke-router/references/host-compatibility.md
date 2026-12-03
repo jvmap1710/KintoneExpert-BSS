@@ -17,6 +17,14 @@ host-neutral; this table maps the host-specific mechanics.
 
 ## Rules that apply on both hosts
 
+- If the kintone MCP server shows `CONNECTION_CLOSED` or a failed status
+  (Claude Code only shows that text when the launcher refuses to start), run
+  `node scripts/ke-readiness.mjs` and report its reason. The launcher also writes
+  the secret-free refusal reason to `.tmp/ke-mcp-start-error.txt`, which readiness
+  prints when recent. Do not make the launcher or config silently strip
+  `NODE_TLS_REJECT_UNAUTHORIZED`; fix the variable at its reported source and
+  fully restart the host app.
+
 - Browser work uses only the project `playwright` MCP server declared in
   `.mcp.json` (Codex: `.codex/config.toml`), which starts KE's isolated-session
   launcher `platform/ke-browser-mcp/scripts/launch-playwright.mjs`. A host or

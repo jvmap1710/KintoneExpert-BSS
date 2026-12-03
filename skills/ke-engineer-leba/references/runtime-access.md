@@ -10,14 +10,17 @@ published read-only MCP metadata call for the named App. A listed MCP server
 alone is not `MCP: PASS`; no record reads are needed. Report Config/API/MCP
 separately as `PASS`, `FAIL`, or `BLOCKED`. The request authorizes only these
 minimal diagnostics; do not require a separate full test plan or hand routine
-commands to the user. The API probe only accepts `--environment test`; never
-infer an environment or relabel production as test. Ask only for missing
+commands to the user. `test:connection` runs a GET-only read-only probe: use `--read-only
+--approved-read-scope "<current request>"` when the tenant role/environment is
+unknown (fresh install); `--environment test --approved-test-plan ...` only
+when a test target is confirmed. Never infer an environment or relabel
+production as test; write-related checks stay gated. Ask only for missing
 target details. API-token auth requires a known `--app <APP_ID>`; username/
 password auth may omit it, reading at most one App. A named-App MCP metadata
 read also needs that App ID; report MCP blocked and ask only for the missing
 App when it is unknown. Use `--guest-space <SPACE_ID>` only for a known guest
-space. The required `--approved-test-plan` value refers to the actual current
-request, not a fabricated plan or broader approval. For example:
+space. The required `--approved-read-scope` / `--approved-test-plan` value refers to
+the actual current request, not a fabricated plan or broader approval. For example:
 
 Required permissions per activity: `skills/ke-router/references/kintone-access-setup.md`.
 Before the first write on an App, verify its real permissions read-only with
@@ -26,12 +29,17 @@ Before the first write on an App, verify its real permissions read-only with
 
 ```powershell
 npm --prefix platform/ke-kintone-mcp run check
-npm --prefix platform/ke-kintone-mcp run test:connection -- --environment test --approved-test-plan "current user request: check connection"
+npm --prefix platform/ke-kintone-mcp run test:connection -- --read-only --approved-read-scope "current user request: check connection"
 ```
 
 Add `--app <APP_ID>` only when known (required for API-token auth). For a
 known App, include `--app <APP_ID>`; add `--guest-space <SPACE_ID>` only when
 that guest-space target is also known.
+
+A 404 on a newly added App usually means it is not deployed yet: `access:probe`
+reports "App not deployed yet - probe after first deploy" instead of errors.
+If the kintone MCP server fails to start (`CONNECTION_CLOSED`), run
+`node scripts/ke-readiness.mjs` and report its reason (TLS source, last MCP start error).
 
 If MCP is absent, or no suitable published metadata tool/scope is available,
 finish safe requested diagnostics and report `MCP: BLOCKED`; ask only for

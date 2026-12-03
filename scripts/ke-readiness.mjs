@@ -2,6 +2,7 @@
 // KE readiness check ("doctor"): one read-only, offline pass over everything the
 // kit needs before tenant-dependent work. Never prints secret values, never
 // makes a network call. Session-loaded MCP tools cannot be verified here.
+import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -15,8 +16,79 @@ import {
 const defaultRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const STATUSES = Object.freeze(["READY", "MISSING", "WARN", "BLOCKED"]);
 const REQUIRED_NODE_MAJOR = 22;
-const TLS_FIX =
-  "remove NODE_TLS_REJECT_UNAUTHORIZED from the user environment (use NODE_EXTRA_CA_CERTS for a private CA)";
+const TLS_VAR = "NODE_TLS_REJECT_UNAUTHORIZED";
+const CA_HINT = "use NODE_EXTRA_CA_CERTS for a private CA instead";
+const START_ERROR_FILE = path.join(".tmp", "ke-mcp-start-error.txt");
+const START_ERROR_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const USER_ENV_KEY = "HKCU\\Environment";
+const MACHINE_ENV_KEY = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment";
+
+// Failure-tolerant `reg query`; returns the value string or undefined. Windows only.
+export function readWindowsRegistryValue(key, name) {
+  try {
+    const out = execFileSync("reg", ["query", key, "/v", name], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: 5000,
+      windowsHide: true,
+    });
+    const match = out.split(/\r?\n/u).map((line) => line.trim().split(/\s{2,}/u)).find((parts) => parts[0] === name);
+    return match ? (match[2] ?? "") : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function tlsProcessFix(platform, readRegistry) {
+  const isZero = (value) => String(value ?? "").trim() === "0";
+  if (platform === "win32") {
+    const user = readRegistry(USER_ENV_KEY, TLS_VAR);
+    const machine = readRegistry(MACHINE_ENV_KEY, TLS_VAR);
+    const scopes = [];
+    if (user !== undefined) scopes.push("user (HKCU\\Environment)");
+    if (machine !== undefined) scopes.push("machine (HKLM Session Manager\\Environment)");
+    if (scopes.length) {
+      const where = [user !== undefined ? "the user variable (`reg delete HKCU\\Environment /v NODE_TLS_REJECT_UNAUTHORIZED /f`)" : "", machine !== undefined ? "the machine variable (administrator rights needed)" : ""].filter(Boolean).join(" and ");
+      return {
+        scope: scopes.join(" and "),
+        ask: `remove ${TLS_VAR} from ${where}, then fully quit and restart the host app (Claude desktop / Codex / terminal), or sign out and in if Explorer still holds it; ${CA_HINT}`,
+        persistent: isZero(user) || isZero(machine),
+      };
+    }
+    return {
+      scope: "inherited from the launching process (not set in user or machine environment)",
+      ask: `${TLS_VAR} is not in the user/machine environment, so it is inherited from the app that launched this session: fully quit and restart the host app (Claude desktop / Codex / terminal), or sign out and in if Explorer still holds it; ${CA_HINT}`,
+      persistent: false,
+    };
+  }
+  return {
+    scope: "inherited from the launching process / shell",
+    ask: `unset ${TLS_VAR} in your shell profile or launching app, then restart the host app; ${CA_HINT}`,
+    persistent: false,
+  };
+}
+
+function checkStartError(root, now, items) {
+  const target = path.join(root, START_ERROR_FILE);
+  try {
+    const age = now - statSync(target).mtimeMs;
+    if (age > START_ERROR_MAX_AGE_MS) return;
+    const lines = readFileSync(target, "utf8").split(/\r?\n/u).filter(Boolean);
+    const reason = lines.slice(1).join(" ").slice(0, 400);
+    const minutes = Math.max(0, Math.round(age / 60000));
+    items.push(
+      item(
+        "Kintone config",
+        "Last MCP start error",
+        "WARN",
+        `${reason} (recorded ${minutes} min ago by start-mcp.mjs; may already be fixed)`,
+        "fix the reason above, then restart the host / reconnect the kintone MCP server",
+      ),
+    );
+  } catch {
+    // no recent start error
+  }
+}
 const RELOAD_ASK =
   "approve project MCP servers / reload the host once after the fixes (Codex: trust project + reload; Claude Code: approve project MCP servers, check /mcp, restart)";
 
@@ -130,7 +202,7 @@ function checkHost(root, items) {
   );
 }
 
-async function checkKintone(root, env, items) {
+async function checkKintone(root, env, items, { platform, readRegistry, now }) {
   const envPath = path.join(root, "platform", "ke-kintone-mcp", ".env");
   const fillAsk = `fill KINTONE_BASE_URL and one auth method (KINTONE_USERNAME + KINTONE_PASSWORD, or KINTONE_API_TOKEN) in ${envPath} (copy .env.example first if missing; never paste secrets in chat)`;
   const effective = await loadEffectiveConfig({ env, envFilePath: envPath });
@@ -170,9 +242,15 @@ async function checkKintone(root, env, items) {
   }
 
   const tlsSources = [];
-  if (String(fileOnly.values.NODE_TLS_REJECT_UNAUTHORIZED ?? "").trim() === "0") tlsSources.push(".env");
-  if (String(env.NODE_TLS_REJECT_UNAUTHORIZED ?? "").trim() === "0") {
-    tlsSources.push("process environment (e.g. Windows user/system variable)");
+  const asksTls = [];
+  if (String(fileOnly.values[TLS_VAR] ?? "").trim() === "0") {
+    tlsSources.push(".env");
+    asksTls.push(`delete ${TLS_VAR} from ${envPath}`);
+  }
+  if (String(env[TLS_VAR] ?? "").trim() === "0") {
+    const fix = tlsProcessFix(platform, readRegistry);
+    tlsSources.push(`process environment: ${fix.scope}`);
+    asksTls.push(fix.ask);
   }
   items.push(
     tlsSources.length
@@ -180,10 +258,8 @@ async function checkKintone(root, env, items) {
           "Kintone config",
           "TLS verification",
           "BLOCKED",
-          `NODE_TLS_REJECT_UNAUTHORIZED=0 from ${tlsSources.join(" and ")}; credentialed Kintone calls are refused`,
-          tlsSources.includes(".env")
-            ? `${TLS_FIX}; also delete the line from ${envPath}`
-            : TLS_FIX,
+          `${TLS_VAR}=0 from ${tlsSources.join(" and ")}; credentialed Kintone calls are refused`,
+          asksTls.join("; also "),
         )
       : item("Kintone config", "TLS verification", "READY", "certificate verification not disabled"),
   );
@@ -227,6 +303,8 @@ export async function runReadiness({
   platform = process.platform,
   nodeVersion = process.versions.node,
   chromePaths,
+  readRegistry = readWindowsRegistryValue,
+  now = Date.now(),
 } = {}) {
   const items = [];
   const major = Number.parseInt(String(nodeVersion).split(".")[0], 10);
@@ -237,7 +315,8 @@ export async function runReadiness({
   );
   checkDependencies(root, items);
   checkHost(root, items);
-  await checkKintone(root, env, items);
+  await checkKintone(root, env, items, { platform, readRegistry, now });
+  checkStartError(root, now, items);
   checkOffice(root, items);
   checkChrome(platform, env, chromePaths, items);
 
@@ -245,9 +324,15 @@ export async function runReadiness({
   const needsReload = asks.some((text) => !text.startsWith("install Chrome"));
   if (needsReload) asks.push(RELOAD_ASK);
   const blocking = items.some((entry) => entry.status === "MISSING" || entry.status === "BLOCKED");
+  const verdict = items.some((entry) => entry.status === "BLOCKED")
+    ? "BLOCKED"
+    : items.some((entry) => entry.status === "MISSING")
+      ? "NEEDS INPUT"
+      : "READY";
   return {
     items,
     asks,
+    verdict,
     ready: !blocking,
     note: "Session-loaded MCP tools cannot be verified from a script; compare this result with the tools actually exposed in your session.",
   };
@@ -272,13 +357,25 @@ export function formatReport(result) {
     lines.push("Nothing to ask the user: all required items are ready.");
   }
   lines.push("", `Note: ${result.note}`);
+  lines.push("", `Overall: ${result.verdict}`);
   return lines.join("\n").replace(/^\n/u, "");
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  if (process.argv.includes("--help") || process.argv.includes("-h")) {
+    console.log(
+      [
+        "Usage: node scripts/ke-readiness.mjs [--json] [--strict]",
+        "  Read-only, offline KE readiness check. Prints one overall verdict: READY / NEEDS INPUT / BLOCKED.",
+        "  --json    machine-readable result (includes verdict)",
+        "  --strict  exit code 1 unless the verdict is READY (default exit code is always 0)",
+      ].join("\n"),
+    );
+    process.exit(0);
+  }
   const json = process.argv.includes("--json");
   const strict = process.argv.includes("--strict");
   const result = await runReadiness();
   console.log(json ? JSON.stringify(result, null, 2) : formatReport(result));
-  process.exit(strict && !result.ready ? 1 : 0);
+  process.exitCode = strict && !result.ready ? 1 : 0;
 }

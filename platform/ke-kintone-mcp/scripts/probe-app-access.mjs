@@ -53,6 +53,24 @@ export async function probeAppAccess({ client, appId, guestSpaceId }) {
   const info = await attempt(client, `${root}/app.json?id=${appId}`);
   if (info.ok) {
     results.push({ permission: "App view", result: RESULT.YES, detail: "app info readable" });
+  } else if (info.error.kind === "notfound") {
+    // A newly added App has no live (deployed) copy: every live endpoint 404s.
+    const preview = await attempt(client, `${root}/preview/app/settings.json?app=${appId}`);
+    if (preview.ok) {
+      return {
+        results: [
+          {
+            permission: "App deployment",
+            result: RESULT.UNKNOWN,
+            detail:
+              "App not deployed yet - probe after first deploy (live endpoints return 404; the preview/pre-live settings are readable)",
+          },
+        ],
+        aborted: null,
+        notDeployed: true,
+      };
+    }
+    results.push(fromFailure("App view", info.error));
   } else {
     results.push(fromFailure("App view", info.error));
     authFailed = info.error.kind === "auth";
@@ -122,7 +140,7 @@ export async function probeAppAccess({ client, appId, guestSpaceId }) {
   return { results, aborted: null };
 }
 
-export function formatProbe({ results, aborted }, { appId, guestSpaceId, authKind }) {
+export function formatProbe({ results, aborted, notDeployed }, { appId, guestSpaceId, authKind }) {
   const width = Math.max(...results.map((entry) => entry.permission.length));
   const lines = [
     `Access probe for App ${appId}${guestSpaceId ? ` (guest space ${guestSpaceId})` : ""} - read-only GET requests`,
@@ -136,6 +154,9 @@ export function formatProbe({ results, aborted }, { appId, guestSpaceId, authKin
     lines.push(`  ${entry.result.padEnd(7)} ${entry.permission.padEnd(width)}  ${entry.detail}`);
   }
   if (aborted) lines.push("", aborted);
+  if (notDeployed) {
+    lines.push("", "App not deployed yet - probe after first deploy. Live permissions cannot be evaluated before then.");
+  }
   lines.push("", "UNKNOWN is not PASS: do not assume the permission; record it as unverified.");
   return lines.join("\n");
 }
@@ -171,7 +192,8 @@ async function main() {
     parsed = parseProbeArguments(process.argv.slice(2));
   } catch (error) {
     console.error(error.message);
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
   const config = await loadEffectiveConfig();
   reportConfigConflicts(config);
@@ -190,7 +212,7 @@ async function main() {
     console.log(formatProbe(outcome, { ...parsed, authKind }));
   } catch (error) {
     console.error(`Access probe could not run: ${error.message}`);
-    process.exit(1);
+    process.exitCode = 1;
   }
 }
 
