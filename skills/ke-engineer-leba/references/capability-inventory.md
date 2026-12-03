@@ -69,4 +69,5 @@ them with this channel in the inventory instead of `UNRESOLVED`:
 | App views (list/calendar/custom) | Kit REST helper | `views:stage` / `views.stage` | `views-reports-plugins.md` |
 | Reports (graphs) | Kit REST helper | `reports:stage` / `reports.stage` | `views-reports-plugins.md` |
 | Add App plug-ins | Kit REST helper | `plugins:stage` / `app-plugins.stage` | `views-reports-plugins.md` |
+| Read views / reports / App plug-ins (IDs, order) | Kit REST helper, read-only, no authorization | `views:read`, `reports:read`, `plugins:read` (`--preview` for pre-live) | `views-reports-plugins.md` |
 | Plug-in settings, plug-in removal | Plug-in settings UI via Playwright, user-approved | none (REST cannot do it) | `views-reports-plugins.md` |

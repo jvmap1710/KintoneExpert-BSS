@@ -252,6 +252,22 @@ export function validateViewFields(config, properties) {
  * Merge desired views into the existing set. Existing views not named in the
  * config are preserved untouched; only `removeViews` deletes.
  */
+/** Offline/advisory: which config views collide with an existing view index (null baseline = unknown). */
+export function findViewIndexCollisions(existingViews, config) {
+  const existing = existingViews ?? {};
+  const used = new Map();
+  for (const [name, view] of Object.entries(existing)) {
+    if (name in config.views || config.removeViews?.includes(name)) continue;
+    used.set(String(Number(view.index)), name);
+  }
+  const taken = new Set([...used.keys(), ...Object.values(config.views).map((v) => String(Number(v.index)))]);
+  let free = 0;
+  while (taken.has(String(free))) free += 1;
+  return Object.entries(config.views)
+    .filter(([, view]) => used.has(String(Number(view.index))))
+    .map(([name, view]) => ({ name, index: String(Number(view.index)), occupiedBy: used.get(String(Number(view.index))), nextFreeIndex: free }));
+}
+
 export function mergeViews(existingViews, config) {
   const existing = existingViews ?? {};
   const removed = [];
@@ -285,8 +301,12 @@ export function mergeViews(existingViews, config) {
   const seen = new Map();
   for (const [name, view] of Object.entries(merged)) {
     if (seen.has(view.index)) {
+      const used = new Set(Object.values(merged).map((item) => Number(item.index)));
+      let free = 0;
+      while (used.has(free)) free += 1;
       throw new Error(
-        `View index ${view.index} would be used by both "${seen.get(view.index)}" and "${name}"; choose unique indexes.`,
+        `View index ${view.index} would be used by both "${seen.get(view.index)}" and "${name}"; choose unique indexes. ` +
+          `Index ${view.index} is occupied (enabling a workflow adds the built-in "(Assigned to me)" view at index 0); the next free index is ${free}.`,
       );
     }
     seen.set(view.index, name);

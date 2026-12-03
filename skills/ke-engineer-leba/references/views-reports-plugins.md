@@ -14,8 +14,15 @@ Operations: `views.stage`, `reports.stage`, `app-plugins.stage` (see
 
 ## Flow (all three)
 
-1. Read current state read-only (`GET /k/v1/preview/app/views.json`,
-   `.../reports.json`, `.../plugins.json?app=<id>`, form fields).
+1. Read current state read-only with the helpers (no authorization needed; GET
+   only; JSON includes IDs; add `--preview` for pre-live settings, default is
+   live; `--guest-space <ID>` for a Guest Space):
+
+```powershell
+npm --prefix platform/ke-kintone-mcp run views:read -- --app <APP_ID> [--preview]
+npm --prefix platform/ke-kintone-mcp run reports:read -- --app <APP_ID> [--preview]
+npm --prefix platform/ke-kintone-mcp run plugins:read -- --app <APP_ID> [--preview]
+```
 2. Show ONE change summary (what is added/updated/removed, environment
    classification) and get the user's approval for those exact settings.
 3. Create the authorization record, then stage:
@@ -48,6 +55,11 @@ the view name):
 }
 ```
 
+- Index collisions: enabling a workflow for the first time makes Kintone add
+  the built-in "(Assigned to me)" view at index 0, so a new view at index 0 fails.
+  `views:stage` names the occupied index and the next free index in its error,
+  and `authorize:write` warns beforehand (it reads the current views when
+  credentials are available). Read the views first and pick a free index.
 - Existing views not named in the config are preserved exactly (read-only `id`
   dropped, `builtinType` kept). The built-in "(Assigned to me)" view cannot be
   modified by the helper.
@@ -106,11 +118,11 @@ Config: `{ "add": ["<32-letter plugin id>", ...] }` (max 100).
 
 ## Mit checks (Quick Verification)
 
-- Views: read back names/types/fields/filter/sort and index order from the
-  preview; after deployment open each view in the live App (Playwright) and
+- Views: read back names/types/fields/filter/sort and index order with
+  `views:read` (`--preview` before deploy, live after); after deployment open each view in the live App (Playwright) and
   confirm it loads and the filter returns the expected synthetic records.
-- Reports: read back chartType/groups/aggregations/sorts; after deployment open
+- Reports: read back chartType/groups/aggregations/sorts with `reports:read`; after deployment open
   the graph and compare totals to a count of synthetic records.
-- Plug-ins: read back the preview plug-in list; after deployment verify the
+- Plug-ins: read back the plug-in list with `plugins:read`; after deployment verify the
   plug-in's runtime behaviour. A staged, undeployed change is configuration
   level only.

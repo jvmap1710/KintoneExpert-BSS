@@ -49,8 +49,9 @@ the validated config, `{views|reports, removeViews|removeReports}`), the exact
 For `app-plugins.stage`, it binds `configSha256` and the exact `pluginIds`.
 See `views-reports-plugins.md`.
 Use `guestSpace: null` for a normal App or its string ID for a Guest
-Space. The record's operation is exactly `app-customization.stage` or
-`process-management.stage`.
+Space. The record's operation is exactly one of `app-customization.stage`,
+`process-management.stage`, `views.stage`, `reports.stage` or
+`app-plugins.stage`.
 
 Invoke the corresponding stage command with `--project <slug>`,
 `--environment <environment>`, `--app <id>`, and
@@ -65,6 +66,13 @@ write. Staging does not deploy the App.
 After the user's chat approval, run
 `npm --prefix platform/ke-kintone-mcp run authorize:write -- --operation <op> --project <slug> --environment <env> --app <id> --approval-reference "<ref>"`
 plus `--config <path>` (process) or `--file <path> [--target mobile] [--replace-existing]`
-(customization). It computes the exact hashes/limits, writes the file without
+(customization), or `--config <path>` for `views.stage` / `reports.stage` /
+`app-plugins.stage`. Extra flags: `--removed-states` and `--removed-actions-json`
+(process), `--removed-views-json` (views), `--removed-reports-json` (reports),
+`--guest-space`, `--valid-hours`, `--name`. It computes the exact hashes/limits, writes the file without
 overwriting, and re-loads it through the same validation the stage commands use.
-It never grants approval itself; do not run it without the chat approval.
+For process and views it also does a best-effort read-only GET of the pre-live
+settings: a new-status key/name mismatch is rejected, and a view index already
+occupied (for example index 0 by the built-in "(Assigned to me)" view that
+Kintone adds when a workflow is first enabled) is reported as a warning with the
+next free index; if the read is not possible it warns instead. It never grants approval itself; do not run it without the chat approval.

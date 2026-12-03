@@ -132,6 +132,12 @@ export function validateProcessConfig(config) {
     ) {
       throw new Error(`Action ${action.name} filterCond must be a string.`);
     }
+    const unquoted = (action.filterCond ?? "").replace(/"(?:[^"\\]|\\.)*"/gu, '""');
+    if (/(?:^|[^\w.])(?:status|ステータス)[ \t]*(?:=|!=|<|>|in\b|not[ \t]+in\b|like\b|not[ \t]+like\b)/iu.test(unquoted)) {
+      throw new Error(
+        `Action ${action.name} filterCond must not use the Status field; Kintone does not allow the Status field in action conditions. Move the condition to the source status or a different field.`,
+      );
+    }
     if (/loginuser[ 	]*[(]/iu.test(action.filterCond ?? "")) {
       throw new Error(
         `Action ${action.name} filterCond must not use LOGINUSER(); Kintone rejects it in action conditions (GAIA_IQ04).`,
@@ -139,6 +145,17 @@ export function validateProcessConfig(config) {
     }
   }
   return config;
+}
+
+/**
+ * Offline signal that a config is clearly a first-enable (or otherwise has only
+ * new statuses): none can be proven offline, so this only reports key/name
+ * mismatches so the caller can warn or reject once the baseline is known.
+ */
+export function findStateKeyMismatches(config) {
+  return Object.entries(config.states ?? {})
+    .filter(([key, state]) => key !== state.name)
+    .map(([key, state]) => ({ key, name: state.name }));
 }
 
 /**

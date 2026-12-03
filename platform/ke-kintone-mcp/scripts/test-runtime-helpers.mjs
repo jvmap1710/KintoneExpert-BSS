@@ -621,3 +621,73 @@ import {
   }
   console.log("Views/reports/plug-ins staging helper tests passed.");
 }
+
+// --- F23-F27 regression tests ---
+{
+  const { validateProcessConfig, findStateKeyMismatches } = await import("./lib/process-management-verification.mjs");
+  const { readAppSettings } = await import("./lib/read-app-settings.mjs");
+  const { findViewIndexCollisions, mergeViews: mergeV, validateViewsConfig: validateV } = await import("./lib/app-settings-stage.mjs");
+  const { checkBaselineBeforeAuthorization } = await import("./lib/authorization-preflight.mjs");
+  const mk = (filterCond, key = "New") => ({
+    enable: true,
+    states: {
+      [key]: { name: "New", index: 0, assignee: { type: "ONE", entities: [] } },
+      Done: { name: "Done", index: 1, assignee: { type: "ONE", entities: [{ entity: { type: "USER", code: "u" } }] } },
+    },
+    actions: [{ name: "Finish", from: "New", to: "Done", filterCond }],
+  });
+
+  // F23: Status field in an action condition is rejected offline; status names in quotes and other fields are fine
+  assert.throws(() => validateProcessConfig(mk('Status in ("New")')), /must not use the Status field/u);
+  assert.throws(() => validateProcessConfig(mk('priority = "High" and Status = "New"')), /Status field/u);
+  validateProcessConfig(mk('priority = "Status in (x)"'));
+  validateProcessConfig(mk('Ticket_Status = "New"'));
+  validateProcessConfig(mk(""));
+
+  // F27: key/name mismatch detection + authorize preflight
+  assert.deepEqual(findStateKeyMismatches(mk("", "Not started")), [{ key: "Not started", name: "New" }]);
+  assert.deepEqual(await checkBaselineBeforeAuthorization({ kind: "process", config: mk(""), client: null }), []);
+  const mismatched = mk("", "Not started");
+  const processClient = (states) => ({ request: async () => ({ states }) });
+  await assert.rejects(
+    checkBaselineBeforeAuthorization({ kind: "process", config: mismatched, client: processClient(null), apiRoot: "/k/v1", appId: "5" }),
+    /must equal its name/u,
+  );
+  assert.deepEqual(
+    await checkBaselineBeforeAuthorization({ kind: "process", config: mismatched, client: processClient({ "Not started": {} }), apiRoot: "/k/v1", appId: "5" }),
+    [],
+  );
+  const unreadable = await checkBaselineBeforeAuthorization({ kind: "process", config: mismatched, client: null });
+  assert.match(unreadable[0], /process:stage/u);
+
+  // F26: occupied index named with next free index; authorize warns
+  const existing = { "(Assigned to me)": { id: "1", index: "0", type: "LIST", name: "(Assigned to me)", builtinType: "ASSIGNEE", fields: ["a"] } };
+  const cfg = validateV({ views: { New: { index: 0, type: "LIST", fields: ["a"] } } });
+  assert.throws(() => mergeV(existing, cfg), /Index 0 is occupied.*next free index is 1/u);
+  assert.deepEqual(findViewIndexCollisions(existing, cfg), [{ name: "New", index: "0", occupiedBy: "(Assigned to me)", nextFreeIndex: 1 }]);
+  const warned = await checkBaselineBeforeAuthorization({
+    kind: "views", config: { views: { New: { index: 0, type: "LIST", fields: ["a"] } } },
+    client: { request: async () => ({ views: existing }) }, apiRoot: "/k/v1", appId: "5",
+  });
+  assert.match(warned[0], /index 0, already occupied by "\(Assigned to me\)".*Next free index: 1/u);
+  const unread = await checkBaselineBeforeAuthorization({ kind: "views", config: { views: { New: { index: 1, type: "LIST", fields: ["a"] } } }, client: null });
+  assert.match(unread[0], /index collisions are unchecked/u);
+
+  // F25: read-only helpers, mocked client
+  const calls = [];
+  const fake = (payload) => ({ request: async (path, options) => { calls.push({ path, options }); return payload; } });
+  const v = await readAppSettings({ client: fake({ revision: "7", views: { B: { id: "2", index: "1" }, A: { id: "1", index: "0" } } }), kind: "views", appId: "5" });
+  assert.equal(calls.at(-1).path, "/k/v1/app/views.json?app=5&lang=default");
+  assert.equal(calls.at(-1).options, undefined);
+  assert.deepEqual(v.views.map((x) => [x.name, x.id]), [["A", "1"], ["B", "2"]]);
+  assert.equal(v.source, "live");
+  const r = await readAppSettings({ client: fake({ revision: 3, reports: { R: { id: "9", index: "0" } } }), kind: "reports", appId: "5", preview: true, guestSpaceId: "2" });
+  assert.equal(calls.at(-1).path, "/k/guest/2/v1/preview/app/reports.json?app=5&lang=default");
+  assert.equal(r.source, "preview");
+  assert.equal(r.reports[0].id, "9");
+  const pl = await readAppSettings({ client: fake({ revision: "1", plugins: [{ id: "x", name: "P", enabled: true }] }), kind: "plugins", appId: "5" });
+  assert.equal(calls.at(-1).path, "/k/v1/app/plugins.json?app=5");
+  assert.equal(pl.plugins[0].id, "x");
+  await assert.rejects(readAppSettings({ client: fake({}), kind: "views", appId: "x" }), /positive integer/u);
+  console.log("F23-F27 helper tests passed.");
+}

@@ -2,6 +2,7 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { buildAuthorizationRecord } from "./lib/authorization-record.mjs";
 import {
+  createKintoneRestClient,
   loadEffectiveConfig,
   loadMutationAuthorization,
   reportCliError,
@@ -9,6 +10,7 @@ import {
   validateKintoneBaseUrl,
 } from "./lib/kintone-rest.mjs";
 import { fileURLToPath } from "node:url";
+import { checkBaselineBeforeAuthorization } from "./lib/authorization-preflight.mjs";
 
 function argument(name) {
   const index = process.argv.indexOf(`--${name}`);
@@ -62,6 +64,7 @@ async function main() {
       removedStates,
       removedActions,
     });
+    preflight = { kind: "process", config: JSON.parse(await readFile(absolute, "utf8")) };
   } else if (operation === "app-customization.stage") {
     const filePath = argument("file");
     if (!filePath) throw new Error("--file is required for app-customization.stage.");
@@ -85,6 +88,7 @@ async function main() {
     );
     if (operation === "views.stage") {
       record = buildAuthorizationRecord({ ...common, viewsConfig: parsed, removedViews: removed });
+      preflight = { kind: "views", config: parsed };
     } else if (operation === "reports.stage") {
       record = buildAuthorizationRecord({ ...common, reportsConfig: parsed, removedReports: removed });
     } else {
@@ -95,6 +99,20 @@ async function main() {
       "--operation must be process-management.stage, app-customization.stage, views.stage, reports.stage or app-plugins.stage.",
     );
   }
+
+  const warnings = [];
+  if (preflight) {
+    // Best-effort read-only GET of the current pre-live baseline; offline when unreachable.
+    let client = null;
+    try {
+      client = createKintoneRestClient({ env: effective.values, allowApiToken: false });
+    } catch {
+      client = null;
+    }
+    const apiRoot = guestSpaceId ? `/k/guest/${guestSpaceId}/v1` : "/k/v1";
+    warnings.push(...(await checkBaselineBeforeAuthorization({ ...preflight, client, apiRoot, appId })));
+  }
+  for (const warning of warnings) console.error(`WARNING: ${warning}`);
 
   const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
   const directory = path.join(repositoryRoot, "projects", project, "private", "authorization");
@@ -131,6 +149,7 @@ async function main() {
         app: appId,
         expiresAt: record.expiresAt,
         limits: record.limits,
+        ...(warnings.length ? { warnings } : {}),
         next: `Pass --authorization ${fileName} to the stage command.`,
       },
       null,

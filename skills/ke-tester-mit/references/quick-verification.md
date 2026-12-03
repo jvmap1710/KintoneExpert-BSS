@@ -23,6 +23,10 @@ Mít then:
 2. Prefer read-back, syntax/unit checks, and Playwright evidence appropriate to
    the current state. A staged but undeployed change can receive configuration
    verification only; report runtime as not yet verified.
+   To verify deployed views, reports or App plug-ins, use the read-only
+   helpers (no authorization, GET only): `npm --prefix platform/ke-kintone-mcp run
+   <views:read|reports:read|plugins:read> -- --app <APP_ID>` (live; add `--preview`
+   for staged, undeployed settings) and compare names, types, indexes and IDs.
 3. Do not create records or mutate workflow merely for quick verification.
    Use a record only when the task's existing authorized synthetic-data scope
    already permits it. Otherwise mark that check `BLOCKED` or defer it to the

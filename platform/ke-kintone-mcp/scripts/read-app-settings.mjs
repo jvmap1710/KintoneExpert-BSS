@@ -1,0 +1,38 @@
+// Shared CLI for views:read, reports:read, plugins:read. Read-only GETs; never prints credentials.
+import { readAppSettings } from "./lib/read-app-settings.mjs";
+import {
+  createKintoneRestClient,
+  loadEffectiveConfig,
+  reportCliError,
+  reportConfigConflicts,
+} from "./lib/kintone-rest.mjs";
+
+function argument(name) {
+  const index = process.argv.indexOf(`--${name}`);
+  if (index >= 0) return process.argv[index + 1];
+  const prefix = `--${name}=`;
+  return process.argv.find((value) => value.startsWith(prefix))?.slice(prefix.length);
+}
+
+async function main() {
+  const kind = process.argv[2];
+  const appId = argument("app");
+  const guestSpaceId = argument("guest-space") ?? null;
+  if (!/^[1-9]\d*$/u.test(appId ?? "")) throw new Error("--app must be a positive integer.");
+  if (guestSpaceId !== null && !/^[1-9]\d*$/u.test(guestSpaceId)) {
+    throw new Error("--guest-space must be a positive integer.");
+  }
+  const config = await loadEffectiveConfig();
+  reportConfigConflicts(config);
+  const client = createKintoneRestClient({ env: config.values });
+  const result = await readAppSettings({
+    client,
+    kind,
+    appId,
+    guestSpaceId,
+    preview: process.argv.includes("--preview"),
+  });
+  console.log(JSON.stringify(result, null, 2));
+}
+
+main().catch((error) => reportCliError(error));

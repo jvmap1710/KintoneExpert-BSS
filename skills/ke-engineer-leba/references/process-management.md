@@ -107,12 +107,16 @@ shown and explicitly approved.
   `states: null` baseline means nothing is removed, so the removal gate passes
   with empty removals, and the command reports `firstEnable: true`.
 - A status that does not exist yet must use its own name as the JSON key
-  (`"New": {"name": "New", ...}`); a mismatch is rejected offline. Only an
+  (`"New": {"name": "New", ...}`). `process:stage` rejects a mismatch after
+  reading the App's current statuses. `authorize:write` performs the same check
+  when it can read the pre-live status settings with the configured
+  credentials; when it cannot, it only warns, because only the current App
+  proves which statuses are new (on first enable every status is new). Only an
   existing status may keep its old key when renamed.
 - The initial status (index 0) assignee must be "Created by" (one `CREATOR`
   entity) or blank (no entities); other assignees are rejected by Kintone and
   by the offline validation.
-- An action `filterCond` must not use `LOGINUSER()` (`GAIA_IQ04`); the offline
+- An action `filterCond` must not reference the Status field (e.g. `Status in ("New")`; rejected offline). It must not use `LOGINUSER()` (`GAIA_IQ04`); the offline
   validation rejects it before any request.
 - Performing a record action that moves into a `ONE`-assignee status via API
   requires an `assignee` (`GAIA_SA01`); this is runtime behavior to cover in
