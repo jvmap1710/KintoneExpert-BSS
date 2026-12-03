@@ -53,3 +53,12 @@ and may use `--target <desktop|mobile>`; Process Management needs
 `--config <path>`. Add `--guest-space <id>` only for an approved Guest Space.
 The command checks that its target and content hash match the record before a
 write. Staging does not deploy the App.
+
+## Creating the record with the helper
+
+After the user's chat approval, run
+`npm --prefix platform/ke-kintone-mcp run authorize:write -- --operation <op> --project <slug> --environment <env> --app <id> --approval-reference "<ref>"`
+plus `--config <path>` (process) or `--file <path> [--target mobile] [--replace-existing]`
+(customization). It computes the exact hashes/limits, writes the file without
+overwriting, and re-loads it through the same validation the stage commands use.
+It never grants approval itself; do not run it without the chat approval.

@@ -1,0 +1,74 @@
+import { createHash } from "node:crypto";
+import path from "node:path";
+import { validateProcessConfig } from "./process-management-verification.mjs";
+
+const MAX_VALIDITY_HOURS = 24;
+
+function sha256Hex(bytes) {
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
+/**
+ * Build an approval record in the exact shape loadMutationAuthorization
+ * validates. The caller must only use this after the user's current chat
+ * approval named the project, tenant, environment, App, operation and limits.
+ */
+export function buildAuthorizationRecord({
+  operation,
+  project,
+  tenantOrigin,
+  environment,
+  appId,
+  guestSpaceId = null,
+  approvalReference,
+  validityHours = 4,
+  now = Date.now(),
+  processConfig,
+  removedStates = [],
+  removedActions = [],
+  customization,
+}) {
+  if (!Number.isFinite(validityHours) || validityHours <= 0 || validityHours > MAX_VALIDITY_HOURS) {
+    throw new Error(`Validity must be greater than 0 and at most ${MAX_VALIDITY_HOURS} hours.`);
+  }
+  let limits;
+  if (operation === "process-management.stage") {
+    // Same normalization the stage command uses: validate, then hash JSON.stringify(config).
+    const config = validateProcessConfig(structuredClone(processConfig));
+    limits = {
+      configSha256: sha256Hex(JSON.stringify(config)),
+      removedStates: [...removedStates],
+      removedActions: removedActions.map(({ name, from, to }) => ({ name, from, to })),
+    };
+  } else if (operation === "app-customization.stage") {
+    const { filePath, bytes, target = "desktop", replaceExisting = false } = customization ?? {};
+    limits = {
+      fileName: path.basename(filePath),
+      target,
+      sha256: sha256Hex(bytes),
+      maxFileBytes: bytes.byteLength,
+      replaceExisting,
+    };
+  } else {
+    throw new Error("--operation must be process-management.stage or app-customization.stage.");
+  }
+  const issuedAt = new Date(now - 1000);
+  const expiresAt = new Date(now + validityHours * 3600 * 1000);
+  return {
+    version: 1,
+    status: "approved",
+    taskMode: "approved-write",
+    readOnly: false,
+    revokedAt: null,
+    issuedAt: issuedAt.toISOString(),
+    expiresAt: expiresAt.toISOString(),
+    project,
+    tenantOrigin,
+    environment,
+    app: String(appId),
+    guestSpace: guestSpaceId === null ? null : String(guestSpaceId),
+    operation,
+    approvalReference,
+    limits,
+  };
+}

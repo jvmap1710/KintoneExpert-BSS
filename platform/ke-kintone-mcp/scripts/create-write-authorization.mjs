@@ -1,0 +1,124 @@
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { buildAuthorizationRecord } from "./lib/authorization-record.mjs";
+import {
+  loadEffectiveConfig,
+  loadMutationAuthorization,
+  reportCliError,
+  resolveProjectFile,
+  validateKintoneBaseUrl,
+} from "./lib/kintone-rest.mjs";
+import { fileURLToPath } from "node:url";
+
+function argument(name) {
+  const index = process.argv.indexOf(`--${name}`);
+  if (index >= 0) return process.argv[index + 1];
+  const prefix = `--${name}=`;
+  return process.argv.find((value) => value.startsWith(prefix))?.slice(prefix.length);
+}
+
+async function main() {
+  const operation = argument("operation");
+  const project = argument("project");
+  const environment = argument("environment");
+  const appId = argument("app");
+  const guestSpaceId = argument("guest-space") ?? null;
+  const approvalReference = argument("approval-reference");
+  const validityHours = Number(argument("valid-hours") ?? 4);
+  const target = argument("target") ?? "desktop";
+  if (!approvalReference?.trim()) {
+    throw new Error(
+      "--approval-reference is required: cite the user's current chat approval (date + short quote). " +
+        "Only create this file after the user approved this exact project/tenant/environment/App/operation.",
+    );
+  }
+  if (!/^[1-9]\d*$/u.test(appId ?? "")) throw new Error("App ID must be a positive integer.");
+
+  const effective = await loadEffectiveConfig();
+  const tenant = validateKintoneBaseUrl(effective.values.KINTONE_BASE_URL);
+  const common = {
+    operation,
+    project,
+    tenantOrigin: tenant.origin,
+    environment,
+    appId,
+    guestSpaceId,
+    approvalReference,
+    validityHours,
+  };
+  let record;
+  if (operation === "process-management.stage") {
+    const configPath = argument("config");
+    if (!configPath) throw new Error("--config is required for process-management.stage.");
+    const absolute = await resolveProjectFile({ project, filePath: configPath });
+    const removedStates = (argument("removed-states") ?? "")
+      .split(",")
+      .map((name) => name.trim())
+      .filter(Boolean);
+    const removedActions = JSON.parse(argument("removed-actions-json") ?? "[]");
+    record = buildAuthorizationRecord({
+      ...common,
+      processConfig: JSON.parse(await readFile(absolute, "utf8")),
+      removedStates,
+      removedActions,
+    });
+  } else if (operation === "app-customization.stage") {
+    const filePath = argument("file");
+    if (!filePath) throw new Error("--file is required for app-customization.stage.");
+    const absolute = await resolveProjectFile({ project, filePath });
+    record = buildAuthorizationRecord({
+      ...common,
+      customization: {
+        filePath: absolute,
+        bytes: await readFile(absolute),
+        target,
+        replaceExisting: process.argv.includes("--replace-existing"),
+      },
+    });
+  } else {
+    throw new Error("--operation must be process-management.stage or app-customization.stage.");
+  }
+
+  const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+  const directory = path.join(repositoryRoot, "projects", project, "private", "authorization");
+  await resolveProjectFile({ project, filePath: "PROJECT.md" }); // validates the project slug/workspace
+  await mkdir(directory, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[-:]/gu, "").slice(0, 13).toLowerCase();
+  const fileName =
+    argument("name") ??
+    `approval-${stamp}-app${appId}-${operation.split(".")[0]}.json`;
+  await writeFile(path.join(directory, fileName), `${JSON.stringify(record, null, 2)}\n`, {
+    flag: "wx",
+  });
+  // Prove the record loads under the same checks the stage commands apply.
+  try {
+    await loadMutationAuthorization({
+      project,
+      authorizationFile: fileName,
+      tenantOrigin: tenant.origin,
+      environment,
+      appId,
+      guestSpaceId,
+      operation,
+    });
+  } catch (error) {
+    await rm(recordPath, { force: true });
+    throw error;
+  }
+  console.log(
+    JSON.stringify(
+      {
+        created: `projects/${project}/private/authorization/${fileName}`,
+        operation,
+        app: appId,
+        expiresAt: record.expiresAt,
+        limits: record.limits,
+        next: `Pass --authorization ${fileName} to the stage command.`,
+      },
+      null,
+      2,
+    ),
+  );
+}
+
+main().catch((error) => reportCliError(error));

@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import {
   findRemovedWorkflowItems,
   validateFieldEntityCodes,
+  validateNewStateKeys,
   validateProcessConfig,
   verifyProcessSettings,
 } from "./lib/process-management-verification.mjs";
@@ -10,6 +11,7 @@ import {
   createKintoneRestClient,
   loadEffectiveConfig,
   loadMutationAuthorization,
+  reportCliError,
   reportConfigConflicts,
   resolveProjectFile,
   validateKintoneBaseUrl,
@@ -42,6 +44,7 @@ if (guestSpaceId !== null && !/^[1-9]\d*$/u.test(guestSpaceId)) {
   process.exit(1);
 }
 
+async function main() {
 const absoluteConfigPath = await resolveProjectFile({ project, filePath: configPath });
 const config = validateProcessConfig(
   JSON.parse(await readFile(absoluteConfigPath, "utf8")),
@@ -79,6 +82,8 @@ const form = await client.request(
   `${apiRoot}/preview/app/form/fields.json?app=${appId}&lang=default`,
 );
 validateFieldEntityCodes(config, form.properties);
+validateNewStateKeys(config, before.states);
+const firstEnable = before.states === null || before.states === undefined;
 
 const removed = findRemovedWorkflowItems(before, config);
 const authorizedRemovedActions = [...mutationContext.limits.removedActions]
@@ -137,6 +142,7 @@ console.log(
       verified: true,
       app: appId,
       guestSpace: guestSpaceId ?? null,
+      firstEnable,
       revisionBefore: String(before.revision),
       removed,
       ...verification,
@@ -146,3 +152,6 @@ console.log(
     2,
   ),
 );
+}
+
+main().catch((error) => reportCliError(error));

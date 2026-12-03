@@ -264,3 +264,143 @@ assert.deepEqual(parseProbeArguments(["--app", "5", "--approved-read-scope", "r"
 }
 
 console.log("Kintone REST runtime helper tests passed.");
+
+// --- Kintone error-body surfacing (F10) ---
+import { KintoneRestError, reportCliError, summarizeKintoneErrorBody } from "./lib/kintone-rest.mjs";
+import { buildAuthorizationRecord } from "./lib/authorization-record.mjs";
+import { createHash } from "node:crypto";
+import { validateNewStateKeys } from "./lib/process-management-verification.mjs";
+
+{
+  const kintoneBody = {
+    code: "CB_VA01",
+    id: "REQ-ID-1",
+    message: "Missing or invalid input.",
+    errors: {
+      "states.New.assignee": { messages: ["must be CREATOR or blank"] },
+      "actions[0].filterCond": { messages: ["LOGINUSER() is not allowed"] },
+    },
+    recordSecret: "must-not-appear",
+  };
+  const { client } = mockClient({ "/k/v1/preview/app/status.json": [400, kintoneBody] });
+  await assert.rejects(
+    client.request("/k/v1/preview/app/status.json?app=1"),
+    (error) => {
+      assert.ok(error instanceof KintoneRestError);
+      assert.equal(error.status, 400);
+      assert.equal(error.code, "CB_VA01");
+      assert.equal(error.kintoneId, "REQ-ID-1");
+      assert.deepEqual(error.errors["states.New.assignee"], ["must be CREATOR or blank"]);
+      assert.match(error.message, /HTTP 400 \(CB_VA01\): Missing or invalid input\./u);
+      assert.match(error.message, /actions\[0\]\.filterCond -> LOGINUSER\(\) is not allowed/u);
+      assert.doesNotMatch(JSON.stringify(error), /must-not-appear/u);
+      return true;
+    },
+  );
+  // Non-JSON error body still yields a plain status error.
+  const plain = createKintoneRestClient({
+    env: { KINTONE_BASE_URL: "https://t.example.invalid", KINTONE_USERNAME: "u", KINTONE_PASSWORD: "p" },
+    maxReadRetries: 0,
+    fetchImpl: async (url) => ({ ok: false, status: 403, url: url.href, text: async () => "<html>no</html>" }),
+  });
+  await assert.rejects(plain.request("/k/v1/apps.json"), /failed with HTTP 403\./u);
+  assert.equal(summarizeKintoneErrorBody({ message: "x".repeat(1000) }).message.length, 303);
+  assert.match(
+    summarizeKintoneErrorBody({ message: "bad Basic dXNlcjpwYXNz header" }).message,
+    /Basic \[redacted\]/u,
+  );
+  const lines = [];
+  const saved = process.exitCode;
+  reportCliError(new KintoneRestError("PUT", "/k/v1/x", 400, kintoneBody), (line) => lines.push(line));
+  process.exitCode = saved;
+  assert.equal(lines.length, 2);
+  assert.doesNotMatch(lines.join("\n"), /\n\s+at /u);
+}
+
+// --- Process rules rejected offline (F20) and first-enable keys (F11) ---
+{
+  const base = {
+    enable: true,
+    states: {
+      New: { name: "New", index: 0, assignee: { type: "ONE", entities: [] } },
+      Done: { name: "Done", index: 1, assignee: { type: "ONE", entities: [] } },
+    },
+    actions: [{ name: "Finish", from: "New", to: "Done", filterCond: "" }],
+  };
+  validateProcessConfig(base);
+  validateProcessConfig({
+    ...base,
+    states: {
+      ...base.states,
+      New: {
+        ...base.states.New,
+        assignee: { type: "ONE", entities: [{ entity: { type: "CREATOR" }, includeSubs: false }] },
+      },
+    },
+  });
+  assert.throws(
+    () =>
+      validateProcessConfig({
+        ...base,
+        states: {
+          ...base.states,
+          New: {
+            ...base.states.New,
+            assignee: { type: "ONE", entities: [{ entity: { type: "USER", code: "a" }, includeSubs: false }] },
+          },
+        },
+      }),
+    /initial state assignee must be/u,
+  );
+  assert.throws(
+    () =>
+      validateProcessConfig({
+        ...base,
+        actions: [{ name: "Finish", from: "New", to: "Done", filterCond: "Assignee in (LOGINUSER())" }],
+      }),
+    /LOGINUSER/u,
+  );
+  // never-enabled App: states is null, every status is new so key must equal name
+  validateNewStateKeys(base, null);
+  assert.throws(
+    () => validateNewStateKeys({ states: { "Not started": { name: "New" } } }, null),
+    /must equal its name/u,
+  );
+  validateNewStateKeys({ states: { "Not started": { name: "New" } } }, { "Not started": {} });
+  assert.deepEqual(findRemovedWorkflowItems({ states: null, actions: null, enable: false }, base), {
+    states: [],
+    actions: [],
+  });
+}
+
+// --- Authorization helper hash (F9) ---
+{
+  const config = {
+    enable: true,
+    states: { New: { name: "New", index: 0, assignee: { type: "ONE", entities: [] } } },
+    actions: [],
+  };
+  const record = buildAuthorizationRecord({
+    operation: "process-management.stage",
+    project: "demo",
+    tenantOrigin: "https://t.example.invalid",
+    environment: "test",
+    appId: "5",
+    approvalReference: "chat approval",
+    processConfig: config,
+    now: Date.parse("2026-12-03T00:00:00Z"),
+  });
+  assert.equal(record.limits.configSha256, createHash("sha256").update(JSON.stringify(config)).digest("hex"));
+  assert.deepEqual(record.limits.removedStates, []);
+  assert.equal(record.app, "5");
+  assert.equal(record.guestSpace, null);
+  assert.equal(record.expiresAt, "2026-12-03T04:00:00.000Z");
+  assert.throws(
+    () => buildAuthorizationRecord({ operation: "process-management.stage", processConfig: config, validityHours: 99 }),
+    /at most 24 hours/u,
+  );
+  assert.throws(
+    () => buildAuthorizationRecord({ operation: "unknown" }),
+    /--operation must be/u,
+  );
+}

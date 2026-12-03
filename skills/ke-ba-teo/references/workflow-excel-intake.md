@@ -56,7 +56,7 @@ workbook first. Turn each finding into a question for the BA; never auto-fix
 or overwrite the returned file.
 
 Check that each workflow is on its own sheet and the eight column meanings and
-order match the template. Use the packaged Vietnamese headers unless the
+order match the template. Use the packaged template matching the document language (Vietnamese or English, see `workflow-excel-template.md`) unless the
 requested/configured output language calls for translated labels; do not add
 columns. Confirm that status/action transitions are understandable, branch
 conditions and assignees are clear where the source establishes them, and
@@ -76,3 +76,26 @@ Warnings (style, labels, placeholders) never block the hand-off. File upload
 alone is not tenant-write approval; LeBa's single change-summary approval is
 the gate before configuring. Preserve prior versions; do not silently
 overwrite them.
+
+## Target App and Kintone-configurability rules
+
+The returned workbook may target an existing App or an App that does not exist
+yet. For a new App, LeBa first creates it in a confirmed `test` Space (Structure
+before Workflow; record the App in the Environment targets table), then
+configures Process Management. A never-enabled App returns `states: null`; that
+is normal and needs no special handling beyond the rules in
+`../../ke-engineer-leba/references/process-management.md`.
+
+LeBa's single approval covers the change summary only. Before `process:stage`,
+LeBa also creates the hash-bound runtime authorization record
+(`npm --prefix platform/ke-kintone-mcp run authorize:write`, see
+`../../ke-engineer-leba/references/runtime-authorization.md`) from the approved
+project, tenant, environment, App, operation and config file.
+
+List these as non-configurable (report them to the BA; never "fix" silently):
+
+- an initial status assignee other than "Created by" or blank;
+- an action condition (`filterCond`) that uses `LOGINUSER()` (`GAIA_IQ04`);
+- the Status field inside an action condition;
+- a transition by API/automation into a single-assignee (`ONE`) status without
+  naming an assignee (`GAIA_SA01`; runtime behavior, verify after deploy).

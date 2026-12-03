@@ -4,6 +4,7 @@ import path from "node:path";
 import {
   loadEffectiveConfig,
   loadMutationAuthorization,
+  reportCliError,
   reportConfigConflicts,
   resolveProjectFile,
   validateKintoneBaseUrl,
@@ -47,6 +48,7 @@ if (!["desktop", "mobile"].includes(target)) {
   process.exit(1);
 }
 
+async function main() {
 const absoluteFilePath = await resolveProjectFile({ project, filePath });
 const fileName = path.basename(absoluteFilePath);
 const file = await readFile(absoluteFilePath);
@@ -154,3 +156,6 @@ console.log(
     2,
   ),
 );
+}
+
+main().catch((error) => reportCliError(error));

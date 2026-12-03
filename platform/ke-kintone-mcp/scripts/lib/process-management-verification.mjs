@@ -109,6 +109,15 @@ export function validateProcessConfig(config) {
   if (initialState.assignee.type !== "ONE") {
     throw new Error("The initial state assignee type must be ONE.");
   }
+  const initialEntities = initialState.assignee.entities;
+  if (
+    initialEntities.length > 1 ||
+    initialEntities.some((item) => item?.entity?.type !== "CREATOR")
+  ) {
+    throw new Error(
+      "The initial state assignee must be \"Created by\" (a single CREATOR entity) or blank (no entities); Kintone rejects any other initial assignee.",
+    );
+  }
 
   for (const action of config.actions) {
     if (!action?.name || action.name.length > 64) {
@@ -123,8 +132,30 @@ export function validateProcessConfig(config) {
     ) {
       throw new Error(`Action ${action.name} filterCond must be a string.`);
     }
+    if (/loginuser[ 	]*[(]/iu.test(action.filterCond ?? "")) {
+      throw new Error(
+        `Action ${action.name} filterCond must not use LOGINUSER(); Kintone rejects it in action conditions (GAIA_IQ04).`,
+      );
+    }
   }
   return config;
+}
+
+/**
+ * Kintone requires a status that does not exist yet to use its own name as the
+ * JSON key. Existing statuses (present in the pre-live settings) may be
+ * renamed by keeping their old key. A never-enabled App has states: null, so
+ * every status is new and key must equal name.
+ */
+export function validateNewStateKeys(config, beforeStates) {
+  const existingKeys = new Set(Object.keys(beforeStates ?? {}));
+  for (const [key, state] of Object.entries(config.states ?? {})) {
+    if (!existingKeys.has(key) && key !== state.name) {
+      throw new Error(
+        `New status key "${key}" must equal its name "${state.name}". Only an existing status may keep its old key when renamed.`,
+      );
+    }
+  }
 }
 
 function actionIdentity(action) {

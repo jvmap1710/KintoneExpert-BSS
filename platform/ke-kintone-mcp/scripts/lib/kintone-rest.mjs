@@ -543,14 +543,86 @@ async function assertCurrentMutationAuthorization(context, state) {
   }
 }
 
+function sanitizeErrorText(value, limit = 300) {
+  if (typeof value !== "string") return undefined;
+  const cleaned = value
+    .replace(/[\u0000-\u001f\u007f]+/gu, " ")
+    .replace(/\b(Basic|Bearer)\s+[A-Za-z0-9+/=._-]+/giu, "$1 [redacted]")
+    .trim();
+  return cleaned.length > limit ? `${cleaned.slice(0, limit)}...` : cleaned;
+}
+
+/**
+ * Reduce a Kintone error body to code, id, message and per-key validation
+ * messages. Only the documented error fields are kept, sanitized and
+ * size-limited; nothing else from the body (or request) is copied.
+ */
+export function summarizeKintoneErrorBody(body) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return null;
+  const summary = {};
+  const code = sanitizeErrorText(body.code, 100);
+  const id = sanitizeErrorText(body.id, 100);
+  const message = sanitizeErrorText(body.message);
+  if (code) summary.code = code;
+  if (id) summary.id = id;
+  if (message) summary.message = message;
+  if (body.errors && typeof body.errors === "object" && !Array.isArray(body.errors)) {
+    const errors = {};
+    for (const [key, detail] of Object.entries(body.errors).slice(0, 20)) {
+      const messages = Array.isArray(detail?.messages)
+        ? detail.messages
+        : typeof detail === "string"
+          ? [detail]
+          : [];
+      errors[sanitizeErrorText(key, 200)] = messages
+        .slice(0, 5)
+        .map((item) => sanitizeErrorText(String(item), 200))
+        .filter(Boolean);
+    }
+    if (Object.keys(errors).length) summary.errors = errors;
+  }
+  return Object.keys(summary).length ? summary : null;
+}
+
 export class KintoneRestError extends Error {
-  constructor(method, endpointPath, status) {
-    super(`Kintone REST ${method} ${endpointPath} failed with HTTP ${status}.`);
+  constructor(method, endpointPath, status, body = null) {
+    const detail = summarizeKintoneErrorBody(body);
+    super(
+      `Kintone REST ${method} ${endpointPath} failed with HTTP ${status}` +
+        (detail?.code ? ` (${detail.code})` : "") +
+        (detail?.message ? `: ${detail.message}` : ".") +
+        (detail?.errors
+          ? ` Errors: ${Object.entries(detail.errors)
+              .map(([key, messages]) => `${key} -> ${messages.join(" / ") || "(no message)"}`)
+              .join("; ")}.`
+          : ""),
+    );
     this.name = "KintoneRestError";
     this.method = method;
     this.endpointPath = endpointPath;
     this.status = status;
+    this.code = detail?.code ?? null;
+    this.kintoneId = detail?.id ?? null;
+    this.kintoneMessage = detail?.message ?? null;
+    this.errors = detail?.errors ?? null;
   }
+}
+
+/** Print an expected error without a stack trace and set a non-zero exit code. */
+export function reportCliError(error, write = console.error) {
+  write(error instanceof Error ? error.message : String(error));
+  if (error instanceof KintoneRestError) {
+    write(
+      JSON.stringify({
+        status: error.status,
+        code: error.code,
+        id: error.kintoneId,
+        message: error.kintoneMessage,
+        errors: error.errors,
+      }),
+    );
+  }
+  process.exitCode = 1;
 }
 
 export class KintoneTransportError extends Error {
@@ -752,7 +824,13 @@ async function authorizeMutation({ context, endpoint, method, body }) {
 
 async function parseResponse(response, method, endpointPath, readOnly) {
   if (!response.ok) {
-    throw new KintoneRestError(method, endpointPath, response.status);
+    let errorBody = null;
+    try {
+      errorBody = JSON.parse((await response.text()).slice(0, 65536));
+    } catch {
+      errorBody = null;
+    }
+    throw new KintoneRestError(method, endpointPath, response.status, errorBody);
   }
   let text;
   try {

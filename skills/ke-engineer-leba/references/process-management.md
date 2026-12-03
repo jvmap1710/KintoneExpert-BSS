@@ -57,11 +57,30 @@ Save the complete desired `enable`, `states`, and `actions` settings as JSON
 under `projects/<project-slug>/private/`. Do not include `app` or `revision`;
 the command binds those values to the inspected App and latest preview.
 
-After the user approves REST staging for the named App, run:
+After the user approves REST staging for the named App, first create the
+hash-bound authorization record (see `runtime-authorization.md`; only after
+the user's chat approval named project, tenant, environment, App, operation and
+the config file):
 
 ```powershell
-npm --prefix platform/ke-kintone-mcp run process:stage -- --app <APP_ID> --config <CONFIG_PATH>
+npm --prefix platform/ke-kintone-mcp run authorize:write -- --operation process-management.stage --project <SLUG> --environment <test|demo|...> --app <APP_ID> --config <CONFIG_PATH> --approval-reference "<date + short quote of the chat approval>"
 ```
+
+The helper binds the config SHA-256 (validated config, `JSON.stringify`), the
+exact removals (`--removed-states "A,B"`, `--removed-actions-json '[{"name":..,"from":..,"to":..}]'`,
+default none), a validity of 4 hours (`--valid-hours`, max 24), and writes
+`projects/<SLUG>/private/authorization/approval-<timestamp>-app<ID>-process.json`
+(never overwrites; add `--guest-space <ID>` for a Guest Space). `--config` is
+resolved under `projects/<SLUG>/`, e.g. `private/process.json`. If you edit the
+config afterwards, create a new record. Then stage:
+
+```powershell
+npm --prefix platform/ke-kintone-mcp run process:stage -- --project <SLUG> --environment <ENV> --app <APP_ID> --config <CONFIG_PATH> --authorization <approval-file.json>
+```
+
+On an API error the command prints the HTTP status plus Kintone's `code`,
+`id`, `message` and per-key `errors` (no stack trace, no credentials or
+record data). Read those messages before retrying.
 
 The command validates indexes, assignee modes/entities, action endpoints, and
 `FIELD_ENTITY` codes against the pre-live form; GETs the baseline with
@@ -81,10 +100,23 @@ shown and explicitly approved.
   deleted.
 - The first status cannot be added as a new status. Rename/update the existing
   first status when the initial status name must change.
-- For an App that never enabled Process Management, do not guess a localized
-  initial-state object key. Confirm the tenant's default initial state before
-  the first PUT; keep that existing name as the object key and put the desired
-  name in the state's `name` property.
+- A never-enabled App returns `states: null` (and `actions: null`) from both
+  the preview and live `status.json` (observed on a new test App). There is no
+  default initial-state key to look up (do not guess a localized key): send the complete first-enable PUT
+  (`enable: true`, every state with `index` and `assignee`, every action). A
+  `states: null` baseline means nothing is removed, so the removal gate passes
+  with empty removals, and the command reports `firstEnable: true`.
+- A status that does not exist yet must use its own name as the JSON key
+  (`"New": {"name": "New", ...}`); a mismatch is rejected offline. Only an
+  existing status may keep its old key when renamed.
+- The initial status (index 0) assignee must be "Created by" (one `CREATOR`
+  entity) or blank (no entities); other assignees are rejected by Kintone and
+  by the offline validation.
+- An action `filterCond` must not use `LOGINUSER()` (`GAIA_IQ04`); the offline
+  validation rejects it before any request.
+- Performing a record action that moves into a `ONE`-assignee status via API
+  requires an `assignee` (`GAIA_SA01`); this is runtime behavior to cover in
+  verification after deployment, not a configuration error.
 - Every included status needs a display `index`.
 - Assignee type is `ONE`, `ALL`, or `ANY`. The first status is always `ONE`.
 - Supported assignee entity types include `USER`, `GROUP`, `ORGANIZATION`,

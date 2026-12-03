@@ -446,6 +446,46 @@ try {
   );
   assert.equal(processWriteCount, 1);
 
+  // Helper-generated record loads under the same checks and carries the stage hash.
+  const { buildAuthorizationRecord } = await import(
+    "../platform/ke-kintone-mcp/scripts/lib/authorization-record.mjs"
+  );
+  const helperRecord = buildAuthorizationRecord({
+    operation: "process-management.stage",
+    project: projectSlug,
+    tenantOrigin,
+    environment,
+    appId,
+    approvalReference: "fixture-only-helper-approval",
+    processConfig: processSettings,
+  });
+  const helperContext = await loadApproval(helperRecord);
+  assert.equal(helperContext.limits.configSha256, sha256(JSON.stringify(processSettings)));
+  // First enable (states: null baseline) is a normal PUT under the helper record.
+  let firstEnableBody;
+  const firstEnableClient = createKintoneRestClient({
+    env,
+    mutationContext: helperContext,
+    maxReadRetries: 0,
+    fetchImpl: async (url, options) => {
+      if (options.method === "GET") {
+        return response({ revision: "6", enable: false, states: null, actions: null });
+      }
+      firstEnableBody = JSON.parse(options.body);
+      return response({ revision: "7" });
+    },
+  });
+  const firstBaseline = await firstEnableClient.request("/k/v1/preview/app/status.json?app=" + appId);
+  assert.equal(firstBaseline.states, null);
+  assert.deepEqual(
+    await firstEnableClient.request("/k/v1/preview/app/status.json", {
+      method: "PUT",
+      body: { app: appId, revision: firstBaseline.revision, ...processSettings },
+    }),
+    { revision: "7" },
+  );
+  assert.equal(firstEnableBody.states.Draft.name, "Draft");
+
   const changedContext = await loadApproval(approvalRecord());
   const changedClient = createKintoneRestClient({
     env,

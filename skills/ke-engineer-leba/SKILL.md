@@ -100,7 +100,8 @@ statuses/actions/assignees/conditions, and present ONE change summary: BA
 changes vs the draft, environment classification, plugin/JavaScript items
 (proposals to verify), and anything not configurable. That single approval is
 the only stop before configuring via `process:stage`
-(`references/process-management.md`); read back, then ask the separate
+(`references/process-management.md`, which includes creating the
+authorization record via `authorize:write` first); read back, then ask the separate
 deployment approval, then Mít Quick Verification. File upload alone is not
 tenant-write approval; unknown/production targets follow AGENTS.md
 "Environment safety".
@@ -205,7 +206,7 @@ probe, REST, UI, or shell. Follow `references/runtime-access.md` and
 
 For new builds, use native horizontal layout, expand every Field Group
 (`openGroup: true`) unless the design file documents an exception, give each
-new App a suitable native icon, and never create sample records without
+new App the default preset icon unless the user supplies a key, and never create sample records without
 explicit approval. Follow `references/app-build-details.md` (all rules apply).
 
 ## Implementation boundary
