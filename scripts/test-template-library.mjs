@@ -8,6 +8,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const expected = [
   'skills/ke-document-writer/assets/KE-BA-Permissions-Template-vi.xlsx',
   'skills/ke-document-writer/assets/KE-BA-Structure-Template-v3.xlsx',
+  'skills/ke-document-writer/assets/KE-BA-Workflow-BusinessRules-Template-en.xlsx',
   'skills/ke-document-writer/assets/KE-BA-Workflow-BusinessRules-Template-vi.xlsx',
 ].sort();
 async function excelFiles(relative) {
@@ -19,7 +20,7 @@ async function excelFiles(relative) {
   }
   return found.sort();
 }
-assert.deepEqual(await excelFiles('skills'), expected, 'Only three canonical Excel assets; no old/sample variants');
+assert.deepEqual(await excelFiles('skills'), expected, 'Only the four canonical Excel assets (Workflow ships in vi and en); no old/sample variants');
 const installer = await readFile(path.join(root, 'dist/ke-installer.mjs'), 'utf8');
 const match = installer.match(/const embeddedPayload = "([A-Za-z0-9+/=]+)"/);
 assert(match, 'Build before checking package');

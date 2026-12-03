@@ -1,6 +1,19 @@
 # BA Workflow and Business Rules workbook
 
-The packaged asset is `assets/KE-BA-Workflow-BusinessRules-Template-vi.xlsx`.
+Two packaged assets share one structure; pick the one matching the selected
+document language (`.codex/ke-preferences.toml` `document_languages`, or the
+language requested now):
+
+| Document language | Asset | Sheets |
+| --- | --- | --- |
+| Vietnamese | `assets/KE-BA-Workflow-BusinessRules-Template-vi.xlsx` | `01_HuongDan`, `02_Workflow`, `03_ViDu_GiaLap` |
+| English (default when no language is set) | `assets/KE-BA-Workflow-BusinessRules-Template-en.xlsx` | `01_Guide`, `02_Workflow`, `03_Sample_Synthetic` |
+
+For any other language, copy the English asset and translate the labels only
+(the checker then reports header mismatches as errors for non-vi/en text;
+confirm with the BA before relaxing). `workbook-check.mjs` and
+`workbook-read.mjs` accept either the Vietnamese or the English header set per
+sheet.
 It includes a blank input sheet and a clearly labelled synthetic sample sheet.
 Use the sample to understand filling conventions, not as customer requirements;
 omit it from a customer final baseline unless explicitly retained as guidance.
@@ -26,18 +39,18 @@ Use a short guidance sheet with simple paragraphs. Do not add a compulsory
 instruction table, customer analysis, or questionnaire. Put one workflow on
 each workflow sheet; one workbook may contain multiple workflows. Every
 workflow sheet has exactly these eight columns, in this meaning and order.
-The Vietnamese packaged asset uses the labels below; for a requested or
-configured different output language, translate the labels while preserving
-all eight meanings and their order:
+Columns 1-5 are English in both assets. Columns 6-8 per asset:
 
-1. `Assignees`
-2. `Status before taking action`
-3. `Conditions to take this action`
-4. `Action Name`
-5. `Status After Action Taken`
-6. `Business Rules làm rõ bổ sung`
-7. `Xử lý kèm theo (config bằng standard function/plugin native của Kintone)`
-8. `Xử lý kèm theo (customize bổ sung bằng javascript)`
+| # | Vietnamese asset | English asset |
+| --- | --- | --- |
+| 1 | `Assignees` | `Assignees` |
+| 2 | `Status before taking action` | `Status before taking action` |
+| 3 | `Conditions to take this action` | `Conditions to take this action` |
+| 4 | `Action Name` | `Action Name` |
+| 5 | `Status After Action Taken` | `Status After Action Taken` |
+| 6 | `Business Rules làm rõ bổ sung` | `Clarified Business Rules (additional)` |
+| 7 | `Xử lý kèm theo (config bằng standard function/plugin native của Kintone)` | `Accompanying processing (configure with standard Kintone functions / native plugins)` |
+| 8 | `Xử lý kèm theo (customize bổ sung bằng javascript)` | `Accompanying processing (additional customization with JavaScript)` |
 
 Keep business rules in the relevant workflow row; do not create a separate
 Business Rules sheet or add extra workflow columns. Use plain language. Step
@@ -64,7 +77,10 @@ approved scope before implementation. Send the final workflow input to LeBa
 from the BA-reviewed workbook; it goes straight to LeBa with no extra BA round.
 For a BA-returned file run
 `node scripts/workbook-check.mjs --type workflow --returned <returned.xlsx> --baseline <draft.xlsx>`
-(style issues become warnings; the output lists changes by BA). Upload alone
+(style issues become warnings; the output lists changes by BA; a renamed status
+is reported once as `status renamed A -> B`). To read a workflow file's rows as
+JSON use `node scripts/workbook-read.mjs --type workflow <file.xlsx>`; for
+checker findings only use `workbook-check.mjs --type workflow <file> --json`. Upload alone
 is not tenant-write approval; LeBa's single change-summary approval is.
 
 For diagram-based drafts, inspect the diagram visually as well as its extracted
@@ -82,10 +98,11 @@ that the eight headers, blank rows where applicable, and version are correct.
 Keep an Agent-filled file labeled **Draft for BA Review** until the BA reviews
 it.
 
-Maintainers can reproduce the clean Vietnamese asset with the pinned runtime:
+Maintainers can reproduce the clean assets with the pinned runtime (`--lang vi`
+is the default):
 
 ```powershell
-node skills/ke-document-writer/scripts/build-workflow-template.mjs --output <new-xlsx-path>
+node skills/ke-document-writer/scripts/build-workflow-template.mjs --output <new-xlsx-path> [--lang vi|en]
 ```
 
 The builder refuses existing destinations. Do not regenerate a customer file

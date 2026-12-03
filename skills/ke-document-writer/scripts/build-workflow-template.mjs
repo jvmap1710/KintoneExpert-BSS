@@ -6,10 +6,15 @@ import path from 'node:path';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const args = process.argv.slice(2);
-if (args.length !== 2 || args[0] !== '--output' || !args[1].endsWith('.xlsx')) {
-  throw new Error('Usage: node build-workflow-template.mjs --output <new.xlsx>');
+const usage = 'Usage: node build-workflow-template.mjs --output <new.xlsx> [--lang vi|en]';
+let outputArg, lang = 'vi';
+for (let i = 0; i < args.length; i += 2) {
+  if (args[i] === '--output') outputArg = args[i + 1];
+  else if (args[i] === '--lang') lang = args[i + 1];
+  else throw new Error(usage);
 }
-const output = path.resolve(args[1]);
+if (!outputArg?.endsWith('.xlsx') || !['vi', 'en'].includes(lang)) throw new Error(usage);
+const output = path.resolve(outputArg);
 try { await access(output); throw new Error('Refusing to overwrite existing output'); }
 catch (error) { if (error.code !== 'ENOENT') throw error; }
 await mkdir(path.dirname(output), { recursive: true });
@@ -25,10 +30,11 @@ function cell(sheet, c, r, text, header = false) {
     fill: header ? 'A6511B' : 'FFFFFF',
     'alignment.wrapText': 'true', 'alignment.vertical': 'top' });
 }
-const guide = '01_HuongDan';
-const headers = ['Assignees', 'Status before taking action', 'Conditions to take this action', 'Action Name', 'Status After Action Taken', 'Business Rules làm rõ bổ sung', 'Xử lý kèm theo (config bằng standard function/plugin native của Kintone)', 'Xử lý kèm theo (customize bổ sung bằng javascript)'];
+const TEXT = { vi: {}, en: {} };
+TEXT.vi.guide = '01_HuongDan';
+TEXT.vi.headers = ['Assignees', 'Status before taking action', 'Conditions to take this action', 'Action Name', 'Status After Action Taken', 'Business Rules làm rõ bổ sung', 'Xử lý kèm theo (config bằng standard function/plugin native của Kintone)', 'Xử lý kèm theo (customize bổ sung bằng javascript)'];
 const widths = [30, 26, 43, 29, 26, 53, 48, 65];
-const definitions = [
+TEXT.vi.definitions = [
   ['02_Workflow', 'WORKFLOW — App: … | Luồng: … | Trạng thái ban đầu: … | Draft — chờ BA review', 'Mỗi dòng một chuyển bước • Rules cùng dòng • Tên nghiệp vụ, không cần mã • Chưa rõ: ghi Chưa chốt', [], 'Workflow', 29],
   ['03_ViDu_GiaLap', 'VÍ DỤ GIẢ LẬP — REQUEST | Chỉ minh họa, không phải baseline nghiệp vụ', 'App: Request mẫu | Luồng: Xử lý Request | Trạng thái ban đầu: Nháp | Chỉ là dữ liệu minh họa', [
     ['Người yêu cầu', 'Nháp', 'Người yêu cầu đã điền đủ thông tin cần thiết.', 'Gửi yêu cầu', 'Chờ duyệt', 'Gửi yêu cầu bắt đầu quy trình xem xét trong ví dụ này.'],
@@ -37,11 +43,7 @@ const definitions = [
     ['Người duyệt', 'Đang xem xét', 'Cần người yêu cầu bổ sung hoặc làm rõ thông tin.', 'Trả lại để bổ sung', 'Nháp', 'Người yêu cầu có thể sửa rồi gửi lại.'],
   ], 'WorkflowExample', 8],
 ];
-for (const name of [guide, ...definitions.map(d => d[0])]) {
-  commands.push({ command: 'add', parent: '/', type: 'sheet', props: { name } });
-}
-for (let c = 0; c < 6; c++) set(guide, `col[${col(c)}]`, { width: '17' });
-const paragraphs = [
+TEXT.vi.paragraphs = [
   [1, 'WORKFLOW & BUSINESS RULES — HƯỚNG DẪN ĐIỀN'],
   [3, '1. Mỗi sheet là một workflow. Đổi tên 02_Workflow theo tên luồng; sao chép sheet khi có luồng khác trong cùng file. Điền App và trạng thái ban đầu ở đầu sheet.'],
   [5, '2. Mỗi dòng: Ai được thao tác | Trạng thái trước | Điều kiện | Tên thao tác | Trạng thái sau. Dùng tên nghiệp vụ, không cần đặt mã.'],
@@ -56,6 +58,37 @@ const paragraphs = [
   [23, 'KE-BA-WF-BR • Template 2.1 — mẫu BA review thống nhất • Structure và Phân quyền nằm trong các file riêng.'],
   [25, 'Các ví dụ chỉ minh họa. Không nhập thông tin đăng nhập hoặc dữ liệu cá nhân thật vào mẫu.'],
 ];
+TEXT.en.guide = '01_Guide';
+TEXT.en.headers = ['Assignees', 'Status before taking action', 'Conditions to take this action', 'Action Name', 'Status After Action Taken', 'Clarified Business Rules (additional)', 'Accompanying processing (configure with standard Kintone functions / native plugins)', 'Accompanying processing (additional customization with JavaScript)'];
+TEXT.en.definitions = [
+  ['02_Workflow', 'WORKFLOW — App: … | Flow: … | Initial status: … | Draft — pending BA review', 'One row per transition • Rules on the same row • Business names, no codes needed • Unknown: write Undecided', [], 'Workflow', 29],
+  ['03_Sample_Synthetic', 'SYNTHETIC SAMPLE — REQUEST | Illustration only, not a business baseline', 'App: Sample Request | Flow: Request handling | Initial status: Draft | Illustrative data only', [
+    ['Requester', 'Draft', 'The requester has filled in all required information.', 'Submit request', 'Pending approval', 'Submitting the request starts the review process in this example.'],
+    ['Approver', 'Pending approval', 'The approver starts checking the request.', 'Start review', 'Under review', 'A separate status shows that the request is being handled.'],
+    ['Approver', 'Under review', 'The request meets the review criteria.', 'Approve', 'Approved', 'Approved is the end status in this example.'],
+    ['Approver', 'Under review', 'The requester must add or clarify information.', 'Return for revision', 'Draft', 'The requester can edit and resubmit.'],
+  ], 'WorkflowExample', 8],
+];
+TEXT.en.paragraphs = [
+  [1, 'WORKFLOW & BUSINESS RULES — FILLING GUIDE'],
+  [3, '1. Each sheet is one workflow. Rename 02_Workflow after the flow; copy the sheet when the same file holds another flow. Fill in the App and the initial status at the top of the sheet.'],
+  [5, '2. Each row: Who can act | Status before | Condition | Action name | Status after. Use business names; no codes needed.'],
+  [7, 'Example of the first 5 columns: Creator | Draft | Request content filled in | Submit for approval | Pending approval.'],
+  [9, '3. Business Rules: explain the rule on the same row, for example "Content missing: show Please enter the content and block submission".'],
+  [11, '4. The two Accompanying processing columns: record notifications, recipients, data updates or extra processing at that step. If you do not know how to configure it, leave it blank and describe the wanted behavior in Business Rules.'],
+  [13, 'Assignees are the people who may perform the action in the current status. Recipients after the transition: state them in the accompanying processing.'],
+  [15, 'Write Undecided in the exact cell when something is unclear. An empty condition means no condition was recorded; do not read it as everyone being allowed.'],
+  [17, 'Use status names consistently. Do not add a button for an end point. State general rules with the scope Whole workflow; do not create fake transitions.'],
+  [19, 'The BA fills in from scratch or edits the Draft filled in by the Agent. The BA sends the final version on the same template for implementation; normalized cells are marked for BA review.'],
+  [21, 'The standard/plugin/JavaScript classification must be verified at implementation. Sending the file or finalizing the content does not grant build/deploy permission.'],
+  [23, 'KE-BA-WF-BR • Template 2.1 (English) — unified BA review template • Structure and Permissions live in separate files.'],
+  [25, 'Examples are illustrations only. Do not enter real credentials or personal data in the template.'],
+];
+const { guide, headers, definitions, paragraphs } = TEXT[lang];
+for (const name of [guide, ...definitions.map(d => d[0])]) {
+  commands.push({ command: 'add', parent: '/', type: 'sheet', props: { name } });
+}
+for (let c = 0; c < 6; c++) set(guide, `col[${col(c)}]`, { width: '17' });
 for (const [r, text] of paragraphs) {
   set(guide, `A${r}:F${r}`, { merge: 'true' }); cell(guide, 0, r, text, r === 1);
   set(guide, `row[${r}]`, { height: r === 1 ? '32' : '40' });

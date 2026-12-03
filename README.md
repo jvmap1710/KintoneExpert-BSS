@@ -38,7 +38,9 @@ bằng dấu `;`). Quan hệ nhóm cha/con cần đối chiếu khả năng tena
 không tự suy ra kế thừa quyền. Không điền mật khẩu vào workbook.
 
 Template Workflow gồm sheet nhập trống và sample giả lập nằm ở
-[`skills/ke-document-writer/assets/KE-BA-Workflow-BusinessRules-Template-vi.xlsx`](skills/ke-document-writer/assets/KE-BA-Workflow-BusinessRules-Template-vi.xlsx).
+[`skills/ke-document-writer/assets/KE-BA-Workflow-BusinessRules-Template-vi.xlsx`](skills/ke-document-writer/assets/KE-BA-Workflow-BusinessRules-Template-vi.xlsx)
+(bản tiếng Anh cùng cấu trúc: [`...-Template-en.xlsx`](skills/ke-document-writer/assets/KE-BA-Workflow-BusinessRules-Template-en.xlsx);
+chọn theo ngôn ngữ tài liệu, checker chấp nhận cả hai bộ tiêu đề).
 Đây là mẫu BA review duy nhất (header cam nâu), dùng chung cho bản trống,
 Agent điền Draft và BA gửi final. Mẫu teal cũ đã được thay thế; khi xuất file,
 copy mẫu này rồi điền, giữ nguyên style và 8 cột.

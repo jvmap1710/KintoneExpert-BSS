@@ -8,17 +8,18 @@ the user to repeat known details. Follow
 `first-use-and-routing.md`. Self-contained offline advice and transient
 analysis do not need a project workspace.
 
-```powershell
-./scripts/init-customer-project.ps1 -ProjectSlug acme-discovery `
-  -DisplayName "ACME Discovery" -ProjectType analysis `
-  -EntryRoute discovery-intake `
-  -Objective "Synthesize Presales inputs and assess the current process"
+```bash
+node scripts/ke-project.mjs create --project acme-discovery \n  --name "ACME Discovery" --type analysis \n  --route discovery-intake \n  --objective "Synthesize Presales inputs and assess the current process"
 
-./scripts/init-customer-project.ps1 -ProjectSlug acme-purchase-poc `
-  -DisplayName "ACME Purchase PoC" -ProjectType demo `
-  -EntryRoute demo-fast-track `
-  -Objective "Validate the purchase-request approval experience"
+node scripts/ke-project.mjs create --project acme-purchase-poc \n  --name "ACME Purchase PoC" --type demo \n  --route demo-fast-track \n  --objective "Validate the purchase-request approval experience"
 ```
+
+`create` is cross-platform and produces the same workspace as the Windows
+wrapper `scripts/init-customer-project.ps1` (`-ProjectSlug`, `-DisplayName`,
+`-ProjectType`, `-EntryRoute`, `-Objective`). Both copy `projects/_template`,
+fill `PROJECT.md`/`TEAM-NOTES.md`, bootstrap `.ke-project.json` and make the
+project active. `node scripts/ke-project.mjs help` lists every command and
+option.
 
 Use a lowercase hyphenated slug containing only `a-z`, `0-9`, and `-`. The
 initializer refuses to overwrite an existing workspace.

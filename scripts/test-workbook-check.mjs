@@ -12,8 +12,9 @@ import { buildExtract, validateOutPath, writeExtract } from './workbook-read.mjs
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const assets = path.join(root, 'skills/ke-document-writer/assets');
-const files = { workflow: 'KE-BA-Workflow-BusinessRules-Template-vi.xlsx', structure: 'KE-BA-Structure-Template-v3.xlsx', permissions: 'KE-BA-Permissions-Template-vi.xlsx' };
+const files = { workflow: 'KE-BA-Workflow-BusinessRules-Template-vi.xlsx', structure: 'KE-BA-Structure-Template-v3.xlsx', permissions: 'KE-BA-Permissions-Template-vi.xlsx', workflowEn: 'KE-BA-Workflow-BusinessRules-Template-en.xlsx' };
 const load = type => readXlsx(path.join(assets, files[type]));
+const checkType = type => (type === 'workflowEn' ? 'workflow' : type);
 const sheet = (m, name) => m.sheets.find(s => s.name === name);
 const put = (m, s, ref, value, styleIndex = 0) => sheet(m, s).cells.set(ref, { value, styleIndex });
 const has = (findings, code, severity) => findings.some(f => f.code === code && (!severity || f.severity === severity));
@@ -33,9 +34,9 @@ assert.deepEqual(sheet(wf, '02_Workflow').merges, ['A1:H1', 'A2:H2']);
 // --- CLI on packaged assets
 const cli = (...args) => spawnSync(process.execPath, [path.join(root, 'scripts/workbook-check.mjs'), ...args], { encoding: 'utf8' });
 for (const type of Object.keys(files)) {
-  const r = cli('--type', type, path.join(assets, files[type]), '--allow-sample');
+  const r = cli('--type', checkType(type), path.join(assets, files[type]), '--allow-sample');
   assert.equal(r.status, 0, `${type} packaged asset must pass with --allow-sample:\n${r.stdout}${r.stderr}`);
-  const j = JSON.parse(cli('--type', type, path.join(assets, files[type]), '--allow-sample', '--json').stdout);
+  const j = JSON.parse(cli('--type', checkType(type), path.join(assets, files[type]), '--allow-sample', '--json').stdout);
   assert.equal(j.ok, true); assert.equal(j.summary.errors, 0);
 }
 assert.equal(cli('--type', 'workflow', path.join(assets, files.workflow)).status, 1, 'sample sheet and empty input are errors without --allow-sample');
@@ -235,3 +236,67 @@ const runPerm = (m, o = {}) => [...checkCommon(m, 'permissions'), ...checkPermis
   assert.equal(stdout.status, 0); assert.equal(JSON.parse(stdout.stdout).type, 'structure');
 }
 console.log('PASS: workbook:check (workflow strict; structure/permissions lenient) and workbook:read extraction, merge inheritance and private/ output guard.');
+
+// --- English workflow template: same structure, accepted by checker, parser and diff
+{
+  const en = await load('workflowEn');
+  assert.deepEqual(en.sheets.map(s => s.name), ['01_Guide', '02_Workflow', '03_Sample_Synthetic']);
+  assert.equal(en.fillOf(sheet(en, '02_Workflow'), 'F4'), HEADER_FILL);
+  assert.deepEqual(sheet(en, '02_Workflow').merges, ['A1:H1', 'A2:H2']);
+  const enRows = async () => {
+    const m = await load('workflowEn');
+    m.sheets = m.sheets.filter(s => s.name !== '03_Sample_Synthetic');
+    put(m, '02_Workflow', 'A1', 'WORKFLOW — App: Request | Flow: Handling | Initial status: Draft | Draft — pending BA review');
+    [['Creator', 'Draft', 'Filled', 'Submit', 'Pending', 'Rule'], ['Approver', 'Pending', '', 'Approve', 'Approved', '']].forEach((row, i) => row.forEach((v, c) => put(m, '02_Workflow', `${'ABCDEF'[c]}${5 + i}`, v)));
+    return m;
+  };
+  const ok = runWorkflow(await enRows());
+  assert.equal(summarize(ok).errors, 0, JSON.stringify(ok));
+  assert.equal(summarize(ok).warnings, 0, JSON.stringify(ok));
+  let m = await enRows(); put(m, '02_Workflow', 'G4', 'Something else');
+  expect(runWorkflow(m), 'HEADER_MISMATCH', 'error', 'G4');
+  m = await enRows(); put(m, '02_Workflow', 'F4', 'Business Rules');
+  expect(runWorkflow(m), 'HEADER_MISMATCH', 'error');
+  // Vietnamese headers inside an English-labelled column F are not mixed in silently
+  m = await enRows(); put(m, '02_Workflow', 'H4', 'Xử lý kèm theo (customize bổ sung bằng javascript)');
+  expect(runWorkflow(m), 'HEADER_MISMATCH', 'error', 'H4');
+  const r = JSON.parse(spawnSync(process.execPath, [path.join(root, 'scripts/workbook-read.mjs'), '--type', 'workflow', path.join(assets, files.workflowEn)], { encoding: 'utf8' }).stdout);
+  assert.equal(r.workflows[0].language, 'en'); assert.equal(r.workflows[0].headers.length, 8);
+}
+
+// --- F17: a status rename is one change, not 1 modified + 2 added + 2 removed
+{
+  const mk = async (rows) => {
+    const m = await filledWorkflow();
+    for (const c of 'ABCDEF') sheet(m, '02_Workflow').cells.delete(`${c}5`);
+    rows.forEach((row, i) => row.forEach((v, c) => v && put(m, '02_Workflow', `${'ABCDEF'[c]}${5 + i}`, v)));
+    return m;
+  };
+  const base = [
+    ['Creator', 'Draft', 'ok', 'Submit', 'Pending', ''],
+    ['Approver', 'Pending', '', 'Approve', 'Approved', ''],
+    ['Approver', 'Pending', '', 'Reject', 'Draft', ''],
+    ['Creator', 'Draft', '', 'Cancel', 'Cancelled', ''],
+  ];
+  const renamed = base.map(r => r.map(v => (v === 'Pending' ? 'Waiting approval' : v)));
+  const d = diffWorkflowBaseline(await mk(renamed), await mk(base));
+  assert.deepEqual(d.map(x => x.type), ['renamed'], JSON.stringify(d));
+  assert.equal(d[0].message, 'status renamed Pending -> Waiting approval');
+  assert.equal(d[0].cells.length, 3);
+  // rename plus a real edit still reports the edit separately
+  const both = renamed.map(r => r.slice()); both[3][5] = 'Withdraw rule';
+  const d2 = diffWorkflowBaseline(await mk(both), await mk(base));
+  assert.deepEqual(d2.map(x => x.type).sort(), ['modified', 'renamed']);
+  assert.equal(d2.find(x => x.type === 'modified').cells[0].new, 'Withdraw rule');
+  // a one-off edit of a status that still exists elsewhere is a plain modification
+  const edit = base.map(r => r.slice()); edit[1][4] = 'Draft';
+  assert.deepEqual(diffWorkflowBaseline(await mk(edit), await mk(base)).map(x => x.type), ['modified']);
+}
+
+// --- F19: --help works for both CLIs
+{
+  for (const script of ['workbook-check.mjs', 'workbook-read.mjs']) {
+    const r = spawnSync(process.execPath, [path.join(root, 'scripts', script), '--help'], { encoding: 'utf8' });
+    assert.equal(r.status, 0, script); assert.match(r.stdout, /Usage:/u); assert.match(r.stdout, /workflow/u);
+  }
+}

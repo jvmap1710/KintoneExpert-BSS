@@ -17,6 +17,16 @@ host-neutral; this table maps the host-specific mechanics.
 
 ## Rules that apply on both hosts
 
+- Browser work uses only the project `playwright` MCP server declared in
+  `.mcp.json` (Codex: `.codex/config.toml`), which starts KE's isolated-session
+  launcher `platform/ke-browser-mcp/scripts/launch-playwright.mjs`. A host or
+  plugin may also expose its own Playwright server (for example
+  `mcp__plugin_playwright_playwright__*` or a built-in browser pane); do not use
+  it for KE evidence or flows, because it bypasses KE's isolated profile,
+  project/role binding and evidence rules. If the project `playwright` server is
+  not loaded, report browser work blocked and ask for the host's load/restart
+  step instead of switching servers.
+
 - Host write approval (Codex `writes` mode or Claude Code permission prompts)
   is a host safeguard only. It is never tenant authorization: every write
   still needs current user approval for its exact operation, target, and data

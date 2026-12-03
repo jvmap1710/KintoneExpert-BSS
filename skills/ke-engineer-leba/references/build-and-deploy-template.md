@@ -79,8 +79,8 @@ the design file/section for every explicitly requested collapsed exception.
 Keep field-settings read-back and layout read-back separate; verify the
 released appearance with Playwright or mark UI verification blocked/not run.
 
-For each newly created App, record the chosen icon, rationale/branding match,
-staged read-back, and released evidence (or explicit blocker). Reused App icons
+For each newly created App, record the icon (default preset kept, or the
+user-provided key and its read-back/released evidence, or an explicit blocker). Reused App icons
 are unchanged unless approved. Stage icons before the first deploy when possible.
 
 Sample-data status: `NOT REQUESTED`, `OFFERED - AWAITING APPROVAL`, `DECLINED`,

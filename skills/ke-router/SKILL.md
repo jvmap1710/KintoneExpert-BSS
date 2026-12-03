@@ -79,9 +79,11 @@ or a multi-role hand-off:
 2. Show one short confirmation containing the interpreted project name, type,
    and objective. Ask a question only when ambiguity would create the wrong
    workspace or unsafe scope.
-3. Only after confirmation, run `scripts/init-customer-project.ps1` with
-   `-ProjectSlug`, `-DisplayName`, `-ProjectType`, `-EntryRoute`, and
-   `-Objective`.
+3. Only after confirmation, run `node scripts/ke-project.mjs create` with
+   `--project`, `--name`, `--type`, `--route`, and `--objective` (works on every
+   OS; `scripts/init-customer-project.ps1` is the equivalent Windows wrapper
+   with `-ProjectSlug`, `-DisplayName`, `-ProjectType`, `-EntryRoute`,
+   `-Objective`).
 4. Run `node scripts/ke-project.mjs current --project <slug>` and
    `node scripts/ke-project.mjs validate --project <slug>`. The
    initializer must make the new workspace active and create its machine state.

@@ -19,7 +19,7 @@
 | Current phase | {{CURRENT_PHASE}} |
 | Current gate | G0 — Engagement Confirmed |
 | Active owner | KE Router |
-| Environment | Analysis / Test |
+| Delivery environment intent | Not classified |
 
 ## Environment targets
 

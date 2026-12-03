@@ -44,21 +44,24 @@ separate sample/test-data authorization below.
 For cloned Apps, preserve the captured source icon unless a change is included
 in the approved migration plan. Creating the clone does not trigger redesign.
 
-Include a suitable icon for each newly created App in the proposed build
-scope. After App creation, select a native icon available on the tenant that
-matches the App's business purpose (for example people for Employee Master,
-a ticket for requests, or a tool for work orders). Respect supplied branding;
-do not change icons of reused Apps unless explicitly included in scope. No
-external images, paid assets, or custom uploads are implied by this default.
+Keep the default preset icon Kintone assigns to each newly created App unless
+the user provides an icon key (for example the `icon.key` value in App general
+settings, such as `APP72`) or branding to apply. The Kit ships no verified list
+of preset icon keys and none is published as a complete enumeration in the
+Kintone REST documentation, so never guess or invent a key, and do not pick an
+icon "that fits the business purpose" on your own. Do not change icons of reused
+Apps unless explicitly included in scope. No external images, paid assets, or
+custom uploads are implied by this default.
 
-Inspect the published general-settings tool schema or the approved UI path;
-never invent an icon identifier or assume an icon-setting tool is available.
-Prefer staging the icon before the initial deployment, then read it back and
-include it in the pending-change summary. If it requires a later settings
-change, retain the normal read-back/deploy gates. If the approved channel
-cannot set it, report icon selection `BLOCKED`, not complete, and offer a
-supported path without bypassing policy. Verify the released icon using
-settings evidence and Playwright when the claim depends on its appearance.
+When the user supplies a key, inspect the published general-settings tool schema
+or the approved UI path (never assume an icon-setting tool is available), stage
+it before the initial deployment when possible, read it back, and include it in
+the pending-change summary. If it requires a later settings change, retain the
+normal read-back/deploy gates. If the approved channel cannot set a requested
+icon, report icon selection `BLOCKED`, not complete, and offer a supported path
+without bypassing policy. With no user-provided key, report "default preset
+icon kept" as the outcome; this is not a blocker. Verify a released custom icon
+using settings evidence and Playwright when the claim depends on its appearance.
 
 Sample records may only go to targets classified `test` (see "Environment
 safety" in `AGENTS.md`); unknown is production.

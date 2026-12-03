@@ -64,7 +64,9 @@ split every App into its own sheet. Never package customer-filled source data.
 
 ## Workflow and Business Rules Excel
 
-For this BA intake deliverable, copy the packaged workbook and follow
+For this BA intake deliverable, copy the packaged workbook for the selected
+document language (`assets/KE-BA-Workflow-BusinessRules-Template-en.xlsx` for
+English, `...-vi.xlsx` for Vietnamese) and follow
 `references/workflow-excel-template.md` (format) and
 `../ke-ba-teo/references/workflow-excel-intake.md` (interpretation). Keep
 Structure and Permissions in separate workbooks; customer examples stay private.

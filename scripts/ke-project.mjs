@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { readFile, readdir } from "node:fs/promises";
+import { cp, lstat, mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -195,7 +195,149 @@ async function updateNote(slug, id, input, resolve, expectedRevision) {
   }, { expectedRevision });
 }
 
+const USAGE = `Usage: ke-project <command> [options]
+
+Commands:
+  create --project <slug> [--name <display name>] [--type analysis|demo|customer|assessment]
+         [--route <entry-route>] [--objective <text>]
+                          create projects/<slug> from projects/_template (same result as
+                          scripts/init-customer-project.ps1), bootstrap state, make it active
+  list                    list projects (* = active)
+  use --project <slug>    set the active project
+  current [--project <slug>]       print machine state as JSON
+  show <slug>             print machine state of a project as JSON
+  validate [--project <slug>|--all]
+  bootstrap --project <slug> --type <t> --route <r> --display-name <n> --objective <o> [--force]
+  transition <route> --project <slug> [--type t] [--phase p] [--gate g]
+         [--gate-status pending|satisfied --evidence <e> --approver <a>] [--owner o]
+         [--last-handoff h] [--next-action a] [--next-owner o] [--expected-revision n]
+  note add|respond|resolve [<NOTE-ID>] --project <slug> --from <json-file> [--expected-revision n]
+  help                    show this text
+
+Entry routes: ${Object.keys(ROUTES).join(", ")}`;
+
+const TYPE_LABELS = {
+  analysis: "Analysis / Advisory",
+  demo: "Demo / PoC",
+  customer: "Customer implementation",
+  assessment: "Existing solution assessment",
+};
+const TRACK_LABELS = { analysis: "Analysis", demo: "Demo / PoC", customer: "Real Project", assessment: "Assessment" };
+const DEFAULT_ROUTE = { analysis: "discovery-intake", demo: "demo-fast-track", assessment: "existing-solution", customer: "project-delivery" };
+const ROUTE_LABELS = {
+  "discovery-intake": "Discovery Intake",
+  "customer-context": "Customer Context",
+  "current-state": "Current-State Assessment / As-Is Analysis",
+  "future-state": "Future-State Design / To-Be Analysis",
+  "demo-fast-track": "Demo / PoC Fast Track",
+  "project-delivery": "Project Delivery",
+  "existing-solution": "Existing Solution Assessment",
+  "expert-consultation": "Expert Consultation / Expert Panel",
+};
+const PHASE_LABELS = {
+  "discovery-intake": "Discovery Intake",
+  "customer-context": "Customer Context readiness",
+  "current-state": "Current-State readiness",
+  "future-state": "Future-State readiness",
+  "demo-fast-track": "Demo / PoC Fast Track readiness",
+  "project-delivery": "Project Delivery readiness",
+  "existing-solution": "Existing Solution Assessment",
+  "expert-consultation": "Expert Consultation",
+};
+const ALLOWED_TYPES_BY_ROUTE = {
+  "discovery-intake": ["analysis", "customer"],
+  "customer-context": ["analysis", "customer"],
+  "current-state": ["analysis", "customer", "assessment"],
+  "future-state": ["analysis", "customer"],
+  "demo-fast-track": ["demo"],
+  "project-delivery": ["customer"],
+  "existing-solution": ["assessment"],
+  "expert-consultation": ["analysis"],
+};
+
+async function assertNoLinks(root) {
+  const info = await lstat(root);
+  if (info.isSymbolicLink()) throw new Error(`Refusing a symlink or junction inside the project template: ${root}`);
+  if (!info.isDirectory()) return;
+  for (const entry of await readdir(root)) await assertNoLinks(path.join(root, entry));
+}
+
+async function createProject() {
+  const slug = requiredProject();
+  if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u.test(slug)) {
+    throw new Error("--project must be a lowercase hyphenated slug (a-z, 0-9, -; max 63 characters)");
+  }
+  const projectType = option("--type", "customer");
+  if (!TYPE_LABELS[projectType]) throw new Error(`--type must be one of: ${Object.keys(TYPE_LABELS).join(", ")}`);
+  const entryRoute = option("--route", DEFAULT_ROUTE[projectType]);
+  if (!ROUTE_LABELS[entryRoute]) throw new Error(`--route must be one of: ${Object.keys(ROUTE_LABELS).join(", ")}`);
+  if (!ALLOWED_TYPES_BY_ROUTE[entryRoute].includes(projectType)) {
+    throw new Error(`EntryRoute '${entryRoute}' is incompatible with ProjectType '${projectType}'. Allowed type(s): ${ALLOWED_TYPES_BY_ROUTE[entryRoute].join(", ")}.`);
+  }
+  const oneLine = (value) => value.trim().replace(/[\r\n]/gu, " ");
+  const displayName = oneLine(option("--name", option("--display-name", slug)));
+  const objective = oneLine(option("--objective", "Not specified"));
+  if (!displayName || !objective) throw new Error("--name and --objective must not be empty");
+  const projectsRoot = path.join(repositoryRoot, "projects");
+  const templatePath = path.join(projectsRoot, "_template");
+  const targetPath = path.join(projectsRoot, slug);
+  for (const checked of [repositoryRoot, projectsRoot, templatePath]) {
+    if ((await lstat(checked).catch(() => undefined))?.isSymbolicLink()) {
+      throw new Error(`Refusing project initialization through a symlink or junction: ${checked}`);
+    }
+  }
+  if (!(await stat(templatePath).catch(() => undefined))?.isDirectory()) throw new Error(`Project template not found: ${templatePath}`);
+  await assertNoLinks(templatePath);
+  if (await lstat(targetPath).then(() => true, () => false)) throw new Error(`Project workspace already exists: ${targetPath}`);
+  try {
+    await mkdir(projectsRoot, { recursive: true });
+    await cp(templatePath, targetPath, { recursive: true, errorOnExist: true, force: false });
+  } catch (error) {
+    throw new Error(`Template copy failed; a partial workspace may remain at ${targetPath}. Inspect it before retrying. ${error.message}`);
+  }
+  const md = (value) => value.replaceAll("|", "\\|");
+  const replacements = {
+    PROJECT_SLUG: slug,
+    DISPLAY_NAME: md(displayName),
+    PROJECT_TYPE: TYPE_LABELS[projectType],
+    OBJECTIVE: md(objective),
+    ENTRY_ROUTE: ROUTE_LABELS[entryRoute],
+    DELIVERY_TRACK: TRACK_LABELS[projectType],
+    CURRENT_PHASE: PHASE_LABELS[entryRoute],
+    CREATED_DATE: new Date().toISOString().slice(0, 10),
+  };
+  const projectFile = path.join(targetPath, "PROJECT.md");
+  const projectContent = (await readFile(projectFile, "utf8")).replace(/\{\{([A-Z_]+)\}\}/gu, (match, key) =>
+    Object.hasOwn(replacements, key) ? replacements[key] : match);
+  await writeFile(projectFile, projectContent, "utf8");
+  const notesFile = path.join(targetPath, "TEAM-NOTES.md");
+  await writeFile(notesFile, (await readFile(notesFile, "utf8")).replaceAll("{{DISPLAY_NAME}}", md(displayName)), "utf8");
+  try {
+    await bootstrapState(repositoryRoot, { slug, projectType, entryRoute, displayName, objective });
+  } catch (error) {
+    throw new Error(`Failed to initialize project state; partial workspace remains at ${targetPath}. Inspect it before retrying. ${error.message}`);
+  }
+  try {
+    await setActiveProject(repositoryRoot, slug);
+  } catch (error) {
+    throw new Error(`Failed to activate project ${slug}; initialized workspace remains at ${targetPath}. ${error.message}`);
+  }
+  console.log(`Created ${projectType} project workspace: ${targetPath}`);
+  console.log(`Input:  ${path.join(targetPath, "input")}`);
+  console.log(`Analysis: ${path.join(targetPath, "analysis")}`);
+  console.log(`Output: ${path.join(targetPath, "output")}`);
+  console.log(`Team notes: ${notesFile}`);
+}
+
 async function main() {
+  if (!command || command === "help" || command === "--help" || command === "-h") {
+    console.log(USAGE);
+    return;
+  }
+  if (command === "create") {
+    await createProject();
+    return;
+  }
   if (command === "bootstrap") {
     const slug = requiredProject();
     await bootstrapState(repositoryRoot, {
@@ -324,9 +466,7 @@ async function main() {
       return;
     }
   }
-  throw new Error(
-    "Usage: ke-project <list|use|current|show|validate|bootstrap|transition|note add|note respond|note resolve>",
-  );
+  throw new Error(`Unknown or incomplete command: ${command}\n${USAGE}`);
 }
 
 main().catch((error) => {

@@ -371,6 +371,34 @@ try {
   await assert.rejects(projectFilePath(symlinkRoot, "sibling", "output", "other-project", "PROJECT.md"), /resolves outside workspace/u);
   pass("project roots and workspace files reject sibling-project junctions");
 
+  {
+    // ke-project create: cross-platform equivalent of init-customer-project.ps1
+    const createRoot = path.join(tempRoot, "create-workspace");
+    const template = path.join(createRoot, "projects", "_template");
+    await mkdir(path.join(createRoot, "scripts", "lib"), { recursive: true });
+    for (const dir of ["analysis", "history", "input", "output", "private"]) await mkdir(path.join(template, dir), { recursive: true });
+    await writeFile(path.join(createRoot, "scripts", "ke-project.mjs"), await readFile(path.join(repositoryRoot, "scripts", "ke-project.mjs")));
+    await writeFile(path.join(createRoot, "scripts", "lib", "project-state.mjs"), await readFile(path.join(repositoryRoot, "scripts", "lib", "project-state.mjs")));
+    await writeFile(path.join(template, "PROJECT.md"), await readFile(path.join(repositoryRoot, "projects", "_template", "PROJECT.md")));
+    await writeFile(path.join(template, "TEAM-NOTES.md"), await readFile(path.join(repositoryRoot, "projects", "_template", "TEAM-NOTES.md")));
+    const ke = path.join(createRoot, "scripts", "ke-project.mjs");
+    const created = await run(process.execPath, [ke, "create", "--project", "acme-poc", "--name", "ACME | PoC", "--type", "demo", "--objective", "Validate approval"], createRoot);
+    assert.equal(created.code, 0, created.stderr);
+    const md = await readFile(path.join(createRoot, "projects", "acme-poc", "PROJECT.md"), "utf8");
+    for (const row of ["| Project ID | `acme-poc` |", "| Engagement type | Demo / PoC |", "| Display name | ACME " + String.fromCharCode(92) + "| PoC |", "| Entry route | Demo / PoC Fast Track |", "| Delivery environment intent | Not classified |"]) assert(md.includes(row), row);
+    assert(!md.includes("{{"), "no unreplaced placeholders");
+    const validated = await run(process.execPath, [ke, "validate", "--project", "acme-poc"], createRoot);
+    assert.equal(validated.code, 0, validated.stderr + validated.stdout);
+    const current = JSON.parse((await run(process.execPath, [ke, "current"], createRoot)).stdout);
+    assert.equal(current.projectSlug, "acme-poc"); assert.equal(current.entryRoute, "demo-fast-track");
+    assert.notEqual((await run(process.execPath, [ke, "create", "--project", "acme-poc"], createRoot)).code, 0, "refuses an existing workspace");
+    assert.notEqual((await run(process.execPath, [ke, "create", "--project", "Bad_Slug"], createRoot)).code, 0);
+    assert.notEqual((await run(process.execPath, [ke, "create", "--project", "x1", "--type", "demo", "--route", "project-delivery"], createRoot)).code, 0);
+    const help = await run(process.execPath, [ke, "help"], createRoot);
+    assert.match(help.stdout, /create --project/u); assert.match(help.stdout, /--expected-revision/u);
+    pass("ke-project create builds, activates and validates a workspace; usage lists all commands");
+  }
+
   if (process.platform === "win32") {
     const temporaryParent = path.join(repositoryRoot, ".tmp");
     await mkdir(temporaryParent, { recursive: true });
