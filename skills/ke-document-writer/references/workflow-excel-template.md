@@ -61,10 +61,11 @@ is unknown; the BA can describe the desired behavior in the business-rule cell
 without selecting an implementation. Any proposed native, plugin, or JavaScript
 classification must be verified by LeBa against the available capability and
 approved scope before implementation. Send the final workflow input to LeBa
-from the BA-reviewed workbook when requested or already authorized as part of
-implementation. Do not ask again for that authorized hand-off. A completed
-or BA-confirmed workbook is not permission to inspect a tenant, build, or
-deploy.
+from the BA-reviewed workbook; it goes straight to LeBa with no extra BA round.
+For a BA-returned file run
+`node scripts/workbook-check.mjs --type workflow --returned <returned.xlsx> --baseline <draft.xlsx>`
+(style issues become warnings; the output lists changes by BA). Upload alone
+is not tenant-write approval; LeBa's single change-summary approval is.
 
 For diagram-based drafts, inspect the diagram visually as well as its extracted
 text. Preserve useful source/version information and readable evidence without

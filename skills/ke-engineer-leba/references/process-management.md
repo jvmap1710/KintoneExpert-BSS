@@ -19,6 +19,16 @@ authentication. Reading or updating pre-live settings requires App Management
 permission. Unlike Update Customization, this operation can use API token
 authentication.
 
+## From a BA-returned workflow workbook
+
+Run `node scripts/workbook-check.mjs --type workflow --returned <file> [--baseline <KE draft>]`,
+read the App's current settings read-only (`GET /k/v1/preview/app/status.json`
+or MCP), map rows to statuses, actions, assignees and `filterCond`, and present
+ONE change summary (BA changes vs draft, environment classification,
+plugin/JavaScript proposals still to verify, non-configurable items). One
+approval of that summary authorizes configuring via `process:stage` below; then
+read back and ask the separate deployment approval. No extra BA round.
+
 ## Safe REST flow
 
 1. Confirm the target App ID, environment, intended statuses, assignees,

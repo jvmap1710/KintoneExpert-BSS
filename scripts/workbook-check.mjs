@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // Read-only checker for KE BA workbooks. Findings are phrased so the agent can turn them into BA questions.
-// Never writes or repairs a workbook.  Usage: node scripts/workbook-check.mjs --type workflow|structure|permissions <file.xlsx> [--json] [--allow-sample]
+// Never writes or repairs a workbook.  Usage: node scripts/workbook-check.mjs --type workflow|structure|permissions <file.xlsx> [--json] [--allow-sample] [--returned [--baseline <draft.xlsx>]]
+// --returned (workflow only): BA-returned workbook; style/label/sample issues are warnings, structural problems stay errors.
+// --baseline <draft.xlsx>: also lists "changes by BA" (added/removed/modified workflow rows) against the KE draft.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readXlsx, cellText, splitRef, ref, usedRange } from './lib/xlsx-reader.mjs';
@@ -25,9 +27,9 @@ function collector() {
 const where = f => (f.sheet ? `${f.sheet}${f.cell ? `!${f.cell}` : ''}` : '-');
 
 /** Checks common to all types: embedded content, formulas, hidden sheets. */
-export function checkCommon(model, type) {
+export function checkCommon(model, type, { returned = false } = {}) {
   const { findings, add } = collector();
-  const strict = type === 'workflow';
+  const strict = type === 'workflow' && !returned;
   if (model.parts.some(p => /vbaProject/iu.test(p))) add('error', 'MACROS', 'The workbook contains a VBA macro project (vbaProject). Macros are not allowed; ask the sender for a macro-free .xlsx.');
   if (model.parts.some(p => /externalLinks\//iu.test(p))) add('error', 'EXTERNAL_LINKS', 'The workbook has external links. Ask the sender to remove them; KE never refreshes external links.');
   if (model.parts.some(p => /(?:^|\/)(?:embeddings\/|oleObject)/iu.test(p))) add('error', 'EMBEDDED_OLE', 'The workbook embeds OLE objects. Ask the sender to remove them.');
@@ -40,11 +42,12 @@ export function checkCommon(model, type) {
 }
 
 // ---------- workflow ----------
-export function checkWorkflow(model, { allowSample = false } = {}) {
+export function checkWorkflow(model, { allowSample = false, returned = false } = {}) {
   const { findings, add } = collector();
+  const soft = returned ? 'warning' : 'error'; // style/label issues are only warnings on a BA-returned workbook
   let workflows = 0;
   const isWorkflow = s => [...s.cells.values()].some(c => WORKFLOW_HEADERS.slice(0, 6).includes(norm(c.value)));
-  if (!model.sheets.some(s => /huong ?dan|guide|instruction/iu.test(plain(s.name)) && !isWorkflow(s))) add('error', 'NO_GUIDANCE_SHEET', 'The guidance sheet (for example 01_HuongDan) is missing. Copy the packaged template instead of rebuilding the workbook.');
+  if (!model.sheets.some(s => /huong ?dan|guide|instruction/iu.test(plain(s.name)) && !isWorkflow(s))) add(soft, 'NO_GUIDANCE_SHEET', 'The guidance sheet (for example 01_HuongDan) is missing. Copy the packaged template instead of rebuilding the workbook.');
   for (const s of model.sheets) {
     const a1 = cellText(s, 'A1'), isSample = a1.includes(SAMPLE_MARKER) || /vi ?du|gia ?lap|sample/iu.test(plain(s.name));
     if (!isWorkflow(s)) {
@@ -52,7 +55,7 @@ export function checkWorkflow(model, { allowSample = false } = {}) {
       else if (!/huong ?dan|guide|instruction/iu.test(plain(s.name))) add('warning', 'UNRECOGNIZED_SHEET', `Sheet "${s.name}" is neither the guidance sheet nor a workflow sheet with the packaged headers. Confirm whether it belongs in this workbook.`, s.name);
       continue;
     }
-    if (isSample) { add(allowSample ? 'info' : 'error', 'SAMPLE_SHEET', `Synthetic sample sheet "${s.name}" is present.${allowSample ? '' : ' Remove it from the delivered workbook (or rerun with --allow-sample if guidance is intended).'}`, s.name); continue; }
+    if (isSample) { add(allowSample ? 'info' : soft, 'SAMPLE_SHEET', `Synthetic sample sheet "${s.name}" is present.${allowSample ? '' : ' ' + (returned ? 'It is ignored for configuration.' : 'Remove it from the delivered workbook (or rerun with --allow-sample if guidance is intended).')}`, s.name); continue; }
     workflows++;
     const hr = WORKFLOW_HEADER_ROW;
     const labelRow = [...s.cells].find(([, c]) => norm(c.value) === WORKFLOW_HEADERS[1]);
@@ -62,13 +65,13 @@ export function checkWorkflow(model, { allowSample = false } = {}) {
       const ok = i < 6 ? actual === expected : i === 6 ? /^Xử lý kèm theo/u.test(actual) && actual.includes('standard function/plugin native') : /^Xử lý kèm theo/u.test(actual) && actual.includes('customize bổ sung bằng javascript');
       if (!ok) add('error', 'HEADER_MISMATCH', `Column ${r[0]} header is "${actual || '(empty)'}"; the template expects "${expected}". Columns must keep the packaged order and meaning.`, s.name, r);
       const fill = model.fillOf(s, r);
-      if (actual && fill !== HEADER_FILL) add('error', 'HEADER_FILL', `Header ${r} fill is ${fill ?? 'none'}; the template header color is ${HEADER_FILL}.`, s.name, r);
+      if (actual && fill !== HEADER_FILL) add(soft, 'HEADER_FILL', `Header ${r} fill is ${fill ?? 'none'}; the template header color is ${HEADER_FILL}.`, s.name, r);
     });
     let hasData = false;
     for (const [r, c] of s.cells) {
       const p = splitRef(r);
       if (!String(c.value).trim() || p.row < hr) continue;
-      if (p.col > 8) add('error', 'EXTRA_COLUMN', `Non-empty cell ${r} is outside the eight workflow columns. Business rules go in column F; do not add columns.`, s.name, r);
+      if (p.col > 8) add(returned && p.row > hr ? 'warning' : 'error', 'EXTRA_COLUMN', `Non-empty cell ${r} is outside the eight workflow columns. Business rules go in column F; do not add columns.${returned && p.row > hr ? ' It is ignored for configuration unless the BA confirms otherwise.' : ''}`, s.name, r);
       else if (p.row > hr) hasData = true;
     }
     if (!hasData) add(allowSample ? 'warning' : 'error', 'NO_DATA_ROWS', `Workflow sheet "${s.name}" has no filled rows below the header.${allowSample ? ' (warning only because --allow-sample treats the file as a template)' : ''}`, s.name);
@@ -190,7 +193,59 @@ export const CHECKS = { workflow: checkWorkflow, structure: checkStructure, perm
 export async function runCheck(file, type, options = {}) {
   let model;
   try { model = await readXlsx(file); } catch (e) { return { model: null, findings: [{ severity: 'error', code: 'INVALID_XLSX', message: e.message }] }; }
-  return { model, findings: [...checkCommon(model, type), ...CHECKS[type](model, options)] };
+  return { model, findings: [...checkCommon(model, type, options), ...CHECKS[type](model, options)] };
+}
+
+// ---------- baseline diff (changes by BA) ----------
+const rowKey = v => `${norm(v[3]).toLowerCase()}|${norm(v[1]).toLowerCase()}`;
+/** Workflow rows per sheet: { sheetName: [{ row, values[8] }] } (sample and non-workflow sheets skipped). */
+export function workflowRows(model) {
+  const out = {};
+  for (const s of model.sheets) {
+    const isWf = [...s.cells.values()].some(c => WORKFLOW_HEADERS.slice(0, 6).includes(norm(c.value)));
+    if (!isWf || cellText(s, 'A1').includes(SAMPLE_MARKER) || /vi ?du|gia ?lap|sample/iu.test(plain(s.name))) continue;
+    const rows = [], { maxRow } = usedRange(s);
+    for (let r = WORKFLOW_HEADER_ROW + 1; r <= maxRow; r++) {
+      const values = Array.from({ length: 8 }, (_, i) => cellText(s, ref(i + 1, r)));
+      if (values.some(Boolean)) rows.push({ row: r, values });
+    }
+    out[s.name] = rows;
+  }
+  return out;
+}
+/** Compare a BA-returned model with the KE draft model. Cell refs point to the returned workbook (removed rows: the draft). */
+export function diffWorkflowBaseline(returnedModel, baselineModel) {
+  const now = workflowRows(returnedModel), was = workflowRows(baselineModel), changes = [];
+  const cellsOf = (row, values, side) => values.map((v, i) => (v ? { cell: ref(i + 1, row), column: WORKFLOW_HEADERS[i].slice(0, 40), [side]: v } : null)).filter(Boolean);
+  for (const name of new Set([...Object.keys(was), ...Object.keys(now)])) {
+    const a = was[name] ?? [], b = now[name] ?? [];
+    const keys = rows => rows.map(r => rowKey(r.values));
+    const unique = ks => ks.every(k => k !== '|') && new Set(ks).size === ks.length;
+    const byKey = unique(keys(a)) && unique(keys(b)), pairs = [], usedB = new Set();
+    a.forEach((ra, i) => {
+      const j = byKey ? b.findIndex(rb => rowKey(rb.values) === rowKey(ra.values)) : (i < b.length ? i : -1);
+      if (j >= 0) { pairs.push([ra, b[j]]); usedB.add(j); } else changes.push({ sheet: name, type: 'removed', baselineRow: ra.row, align: byKey ? 'key' : 'index', cells: cellsOf(ra.row, ra.values, 'old') });
+    });
+    b.forEach((rb, j) => { if (!usedB.has(j)) changes.push({ sheet: name, type: 'added', row: rb.row, align: byKey ? 'key' : 'index', cells: cellsOf(rb.row, rb.values, 'new') }); });
+    for (const [ra, rb] of pairs) {
+      const cells = [];
+      for (let i = 0; i < 8; i++) if (ra.values[i] !== rb.values[i]) cells.push({ cell: ref(i + 1, rb.row), column: WORKFLOW_HEADERS[i].slice(0, 40), old: ra.values[i], new: rb.values[i] });
+      if (cells.length) changes.push({ sheet: name, type: 'modified', row: rb.row, baselineRow: ra.row, align: byKey ? 'key' : 'index', cells });
+    }
+  }
+  const rank = { modified: 0, added: 1, removed: 2 };
+  return changes.sort((x, y) => x.sheet.localeCompare(y.sheet) || (x.row ?? x.baselineRow) - (y.row ?? y.baselineRow) || rank[x.type] - rank[y.type]);
+}
+export function formatChanges(changes) {
+  if (!changes) return '';
+  if (!changes.length) return '\nChanges by BA vs draft: none.';
+  const q = v => JSON.stringify(v ?? '');
+  const lines = [`\nChanges by BA vs draft: ${changes.length} row change(s)`];
+  for (const c of changes) {
+    lines.push(`${c.type.toUpperCase().padEnd(8)} [${c.sheet} ${c.type === 'removed' ? `draft row ${c.baselineRow}` : `row ${c.row}`}]`);
+    for (const x of c.cells) lines.push(c.type === 'modified' ? `    ${x.cell}: ${q(x.old)} -> ${q(x.new)}` : `    ${x.cell}: ${q(x.old ?? x.new)}`);
+  }
+  return lines.join('\n');
 }
 
 export function summarize(findings) {
@@ -198,18 +253,19 @@ export function summarize(findings) {
   return { errors: count('error'), warnings: count('warning'), info: count('info') };
 }
 
-export function formatHuman(file, type, findings) {
+export function formatHuman(file, type, findings, changes) {
   const s = summarize(findings), order = { error: 0, warning: 1, info: 2 };
   const lines = [`workbook:check ${type}  ${path.basename(file)}`, `Result: ${s.errors ? 'FAIL' : 'PASS'} (${s.errors} errors, ${s.warnings} warnings, ${s.info} info)`];
   for (const f of [...findings].sort((a, b) => order[a.severity] - order[b.severity])) lines.push(`${f.severity.toUpperCase().padEnd(7)} [${where(f)}] ${f.code}: ${f.message}`);
-  return lines.join('\n');
+  return lines.join('\n') + formatChanges(changes);
 }
 
 export function parseArgs(argv) {
-  const o = { json: false, allowSample: false, file: undefined, type: undefined, out: undefined };
+  const o = { json: false, allowSample: false, file: undefined, type: undefined, out: undefined, returned: false, baseline: undefined };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--type') o.type = argv[++i]; else if (a === '--json') o.json = true; else if (a === '--allow-sample') o.allowSample = true;
+    else if (a === '--returned') o.returned = true; else if (a === '--baseline') o.baseline = argv[++i];
     else if (a === '--out') o.out = argv[++i]; else if (a.startsWith('--')) throw new Error(`Unknown option ${a}`); else o.file = a;
   }
   return o;
@@ -218,10 +274,17 @@ export function parseArgs(argv) {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const o = parseArgs(process.argv.slice(2));
-    if (!CHECKS[o.type] || !o.file) throw new Error('Usage: node scripts/workbook-check.mjs --type workflow|structure|permissions <file.xlsx> [--json] [--allow-sample]');
-    const { findings } = await runCheck(o.file, o.type, { allowSample: o.allowSample });
+    if (!CHECKS[o.type] || !o.file) throw new Error('Usage: node scripts/workbook-check.mjs --type workflow|structure|permissions <file.xlsx> [--json] [--allow-sample] [--returned [--baseline <draft.xlsx>]]');
+    if ((o.returned || o.baseline) && o.type !== 'workflow') throw new Error('--returned and --baseline apply to --type workflow only');
+    if (o.baseline && !o.returned) throw new Error('--baseline requires --returned');
+    const { model, findings } = await runCheck(o.file, o.type, { allowSample: o.allowSample, returned: o.returned });
+    let changes;
+    if (o.baseline && model) {
+      try { changes = diffWorkflowBaseline(model, await readXlsx(o.baseline)); }
+      catch (e) { findings.push({ severity: 'warning', code: 'BASELINE_UNREADABLE', message: `Baseline draft could not be read (${e.message}); changes by BA were not computed.` }); }
+    }
     const s = summarize(findings);
-    console.log(o.json ? JSON.stringify({ file: path.basename(o.file), type: o.type, ok: !s.errors, summary: s, findings }, null, 2) : formatHuman(o.file, o.type, findings));
+    console.log(o.json ? JSON.stringify({ file: path.basename(o.file), type: o.type, ...(o.returned ? { returned: true } : {}), ok: !s.errors, summary: s, findings, ...(changes ? { changesByBA: changes } : {}) }, null, 2) : formatHuman(o.file, o.type, findings, changes));
     process.exitCode = s.errors ? 1 : 0;
   } catch (e) { console.error(e.message); process.exitCode = 2; }
 }

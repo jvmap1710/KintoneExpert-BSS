@@ -66,9 +66,13 @@ rule or Structure/Permissions workbook has been folded in. Show unresolved
 material gaps without claiming build-ready.
 
 The Agent creates a Draft for BA Review; the BA edits that same workbook and
-the BA-reviewed workbook becomes the final workflow input for LeBa when the
-user requests that hand-off or implementation is already authorized. Do not
-ask again for an already authorized hand-off. A workbook upload, BA review, or content
-confirmation alone does not authorize tenant inspection, writes, deployment,
-or test records. Preserve prior versions and approvals; do not silently
+sends it back. The returned workbook is the final workflow input and goes
+directly to LeBa for configuration: do not start another BA review round and
+do not ask again for the hand-off. Run
+`node scripts/workbook-check.mjs --type workflow --returned <returned.xlsx> --baseline <draft.xlsx>`
+(drop `--baseline` if no draft exists). Tèo intervenes only if that check
+reports errors (structural); then ask the BA concise questions citing cells.
+Warnings (style, labels, placeholders) never block the hand-off. File upload
+alone is not tenant-write approval; LeBa's single change-summary approval is
+the gate before configuring. Preserve prior versions; do not silently
 overwrite them.

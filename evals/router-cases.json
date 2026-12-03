@@ -189,6 +189,15 @@
     "needsClarification": false
   },
   {
+    "id": "workflow-ba-returned-configure-vi",
+    "prompt": "BA đã review xong file workflow, gửi lại đây, cấu hình luôn cho app OT nhé. Context: project acme-ot-poc is validated and the KE draft exists.",
+    "entryRoute": "demo-fast-track",
+    "projectType": "demo",
+    "firstRole": "LeBa",
+    "workspaceAction": "select-or-create",
+    "needsClarification": false
+  },
+  {
     "id": "workflow-blank-form-vi",
     "prompt": "Cho tôi file Excel mẫu workflow trống để BA điền. Chưa có diagram nào, không cần tạo dự án.",
     "entryRoute": "future-state",

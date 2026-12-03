@@ -93,9 +93,17 @@ Treat Structure, Workflow, and Permissions as separate design workbooks.
 For Workflow, use the BA-reviewed workbook as the final workflow input;
 format: `../ke-document-writer/references/workflow-excel-template.md`,
 interpretation: `../ke-ba-teo/references/workflow-excel-intake.md`. Route an
-Agent draft through BA review first. A returned or BA-reviewed workbook is
-design input, not approval for tenant inspection, build, or deployment; those
-operations retain their own scope and approval gates.
+Agent draft through BA review first. For a BA-returned workbook, run
+`node scripts/workbook-check.mjs --type workflow --returned <file> [--baseline <KE draft>]`,
+read the target App's current process settings read-only, map rows to
+statuses/actions/assignees/conditions, and present ONE change summary: BA
+changes vs the draft, environment classification, plugin/JavaScript items
+(proposals to verify), and anything not configurable. That single approval is
+the only stop before configuring via `process:stage`
+(`references/process-management.md`); read back, then ask the separate
+deployment approval, then Mít Quick Verification. File upload alone is not
+tenant-write approval; unknown/production targets follow AGENTS.md
+"Environment safety".
 
 LeBa owns the technical implementation plan for a supplied design; PM, BA,
 and SA are not mandatory predecessors. Reading a design is not approval of it.

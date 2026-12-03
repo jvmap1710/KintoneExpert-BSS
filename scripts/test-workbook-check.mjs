@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readXlsx } from './lib/xlsx-reader.mjs';
-import { checkCommon, checkWorkflow, checkStructure, checkPermissions, summarize, HEADER_FILL } from './workbook-check.mjs';
+import { checkCommon, checkWorkflow, checkStructure, checkPermissions, summarize, HEADER_FILL, diffWorkflowBaseline } from './workbook-check.mjs';
 import { buildExtract, validateOutPath, writeExtract } from './workbook-read.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -84,6 +84,58 @@ const runWorkflow = (m, o) => [...checkCommon(m, 'workflow'), ...checkWorkflow(m
   for (const code of ['MACROS', 'EXTERNAL_LINKS', 'EMBEDDED_OLE']) expect(runWorkflow(m), code, 'error');
   m = await filledWorkflow(); put(m, '02_Workflow', 'A6', 'Người duyệt');
   expect(runWorkflow(m), 'ROW_INCOMPLETE', 'warning', 'A6');
+}
+
+// --- workflow returned mode (BA-returned workbook) and baseline diff
+const runReturned = (m, o = {}) => [...checkCommon(m, 'workflow', { returned: true }), ...checkWorkflow(m, { returned: true, ...o })];
+{
+  const rows = async () => { const m = await filledWorkflow(); [['Người duyệt', 'Chờ duyệt', 'Đủ điều kiện', 'Duyệt', 'Đã duyệt', 'Rule 2'], ['Người duyệt', 'Chờ duyệt', '', 'Từ chối', 'Nháp', '']].forEach((row, i) => row.forEach((v, c) => put(m, '02_Workflow', `${'ABCDEF'[c]}${6 + i}`, v))); return m; };
+  const ok = runReturned(await rows());
+  assert.equal(summarize(ok).errors, 0, JSON.stringify(ok));
+  // style issues are warnings
+  let m = await rows();
+  put(m, '02_Workflow', 'A4', 'Assignees', sheet(m, '01_HuongDan').cells.get('A3').styleIndex);
+  put(m, '02_Workflow', 'A1', 'WORKFLOW — App: … | Luồng: …');
+  m.sheets.push({ ...sheet(await load('workflow'), '03_ViDu_GiaLap') });
+  m.sheets.push({ ...sheet(m, '01_HuongDan'), name: 'Ghi chu', cells: new Map(), merges: [] });
+  sheet(m, '02_Workflow').cells.get('A5').formula = 'A1';
+  put(m, '02_Workflow', 'J7', 'ghi chú');
+  const f = runReturned(m);
+  assert.equal(summarize(f).errors, 0, JSON.stringify(f));
+  for (const code of ['HEADER_FILL', 'NO_DRAFT_LABEL', 'TITLE_PLACEHOLDER', 'SAMPLE_SHEET', 'UNRECOGNIZED_SHEET', 'FORMULA', 'EXTRA_COLUMN']) expect(f, code, 'warning');
+  m = await rows(); sheet(m, '02_Workflow').hidden = true; expect(runReturned(m), 'HIDDEN_SHEET', 'warning');
+  // structural problems stay errors
+  m = await rows(); const b4 = sheet(m, '02_Workflow').cells.get('B4'), c4 = sheet(m, '02_Workflow').cells.get('C4'); [b4.value, c4.value] = [c4.value, b4.value];
+  expect(runReturned(m), 'HEADER_MISMATCH', 'error', 'B4');
+  m = await rows(); put(m, '02_Workflow', 'I4', 'Ghi chú'); expect(runReturned(m), 'EXTRA_COLUMN', 'error', 'I4');
+  m = await rows(); m.sheets.push({ ...sheet(m, '01_HuongDan'), name: 'Business Rules', cells: new Map(), merges: [] });
+  expect(runReturned(m), 'SEPARATE_BUSINESS_RULES_SHEET', 'error');
+  m = await rows(); for (const r of [5, 6, 7]) for (const c of 'ABCDEF') sheet(m, '02_Workflow').cells.delete(`${c}${r}`);
+  expect(runReturned(m), 'NO_DATA_ROWS', 'error');
+  m = await rows(); m.parts.push('xl/vbaProject.bin'); expect(runReturned(m), 'MACROS', 'error');
+  // baseline diff
+  const draft = await rows(); let ret = await rows();
+  assert.deepEqual(diffWorkflowBaseline(ret, draft), []);
+  put(ret, '02_Workflow', 'F6', 'Rule 2 sửa'); // modified
+  for (const c of 'ABCDEF') sheet(ret, '02_Workflow').cells.delete(`${c}7`); // removed (Từ chối)
+  ['Người tạo', 'Chờ duyệt', '', 'Hủy', 'Đã hủy', ''].forEach((v, c) => v && put(ret, '02_Workflow', `${'ABCDEF'[c]}8`, v)); // added
+  const d = diffWorkflowBaseline(ret, draft);
+  assert.deepEqual(d.map(x => x.type).sort(), ['added', 'modified', 'removed']);
+  const mod = d.find(x => x.type === 'modified');
+  assert.deepEqual(mod.cells.map(x => [x.cell, x.old, x.new]), [['F6', 'Rule 2', 'Rule 2 sửa']]);
+  assert.equal(d.find(x => x.type === 'added').row, 8);
+  assert.equal(d.find(x => x.type === 'removed').baselineRow, 7);
+  assert.equal(d.find(x => x.type === 'removed').cells.find(x => x.cell === 'D7').old, 'Từ chối');
+}
+// CLI: returned + baseline on packaged assets
+{
+  const wfFile = path.join(assets, files.workflow);
+  const r = cli('--type', 'workflow', '--returned', '--baseline', wfFile, wfFile, '--json');
+  const j = JSON.parse(r.stdout);
+  assert.equal(r.status, 1, 'template has no data rows: still an error in returned mode'); assert(j.findings.some(x => x.code === 'NO_DATA_ROWS' && x.severity === 'error'));
+  assert(j.findings.some(x => x.code === 'SAMPLE_SHEET' && x.severity === 'warning')); assert.deepEqual(j.changesByBA, []);
+  assert.match(cli('--type', 'workflow', '--returned', '--baseline', wfFile, wfFile).stdout, /Changes by BA vs draft: none/u);
+  assert.notEqual(cli('--type', 'structure', '--returned', path.join(assets, files.structure)).status, 0);
 }
 
 // --- structure (lenient BA input)
