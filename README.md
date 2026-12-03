@@ -262,6 +262,30 @@ Kiểm tra cấu hình cục bộ không gọi tenant và không hiển thị gi
 node platform/ke-kintone-mcp/scripts/check-config.mjs
 ```
 
+Kiểm tra mức sẵn sàng toàn bộ (Node, dependency, cấu hình host, `.env`, TLS,
+OfficeCLI, Chrome) trong một lần, chỉ đọc và không gọi mạng:
+
+```powershell
+node scripts/ke-readiness.mjs
+```
+
+Quyền Kintone cần có tùy theo việc (chi tiết: `skills/ke-router/references/kintone-access-setup.md`):
+
+| Việc cần làm | Quyền Kintone cần có |
+| --- | --- |
+| Phân tích, đọc dữ liệu | Xem App + xem record (token chỉ cần view) |
+| Tạo record test | Thêm/sửa/xóa record trên App test |
+| Cấu hình, deploy, process, JS/CSS | Quản lý App (App management) |
+| Tạo App/Space mới | Quyền tạo App/Space của tenant (chỉ username/password) |
+| Cài plugin | Quản trị tenant (tránh dùng cho việc thường ngày) |
+
+Nên dùng tài khoản/token riêng, quyền tối thiểu. Để kiểm tra quyền thật trên một
+App (chỉ GET, cần user chấp thuận phạm vi đọc; kết quả `UNKNOWN` chưa phải PASS):
+
+```powershell
+npm --prefix platform/ke-kintone-mcp run access:probe -- --app <APP_ID> --approved-read-scope "<yêu cầu hiện tại>"
+```
+
 Chỉ chạy probe kết nối sau khi đã thống nhất tenant/environment, App scope và
 test plan, rồi được user chấp thuận rõ ràng. Probe này dùng GET/read-only:
 

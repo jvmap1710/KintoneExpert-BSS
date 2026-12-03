@@ -1288,7 +1288,7 @@ async function installerMain() {
     console.log("Next:");
     console.log("1. Edit platform/ke-kintone-mcp/.env only when Kintone access is needed.");
     console.log("2. For an API token, prepare and approve a named test-tenant plan, then run: npm --prefix platform/ke-kintone-mcp run test:connection -- --environment test --approved-test-plan <APPROVAL_REFERENCE> --app <APP_ID>");
-    console.log("3. Run: npm --prefix platform/ke-kintone-mcp run check");
+    console.log("3. Run: node scripts/ke-readiness.mjs (full offline readiness check; lists everything still missing in one place)");
     console.log("4. Run: npm --prefix platform/ke-office-cli run check");
     console.log("5. After dependencies/config/credentials are ready, Codex: trust this project and reload once to load all configured MCP servers/tools together (build, deploy/status, browser, record tests). Host policy/startup failures can still block loading.");
     console.log("   Claude Code: open this folder in Claude Code, approve the project MCP servers (kintone, playwright, chrome-devtools) when prompted, then check /mcp.");

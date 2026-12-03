@@ -14,6 +14,10 @@ configuration exposes all tools published by configured servers; this does not
 authorize out-of-scope operations. App-write readiness alone does not establish
 Space or browser readiness.
 
+Include the read-only access-probe result for each target App
+(`access:probe`; see `skills/ke-router/references/kintone-access-setup.md`);
+`UNKNOWN` permissions are unverified, not available.
+
 For each operation, list the exact server/tool name and published schema when
 available, proposed channel, target/environment, read/write effect, policy
 status, local dependency/config status, session-loaded status, approval, and

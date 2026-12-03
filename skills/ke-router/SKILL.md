@@ -87,7 +87,9 @@ or a multi-role hand-off:
    initializer must make the new workspace active and create its machine state.
 5. Read the generated `projects/<project-slug>/PROJECT.md` back and verify that
    its type, name, and objective match the conversation.
-6. Verify both `PROJECT.md` and `TEAM-NOTES.md`, tell the user where to place
+6. Run `node scripts/ke-readiness.mjs` and ask once for all missing setup
+   (credentials, dependencies, host load); see `references/kintone-access-setup.md`.
+7. Verify both `PROJECT.md` and `TEAM-NOTES.md`, tell the user where to place
    sources under `input/` or `private/`, then continue into the selected
    readiness check. Do not stop after creating the folder.
 

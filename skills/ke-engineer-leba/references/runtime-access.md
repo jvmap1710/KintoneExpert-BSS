@@ -19,6 +19,11 @@ App when it is unknown. Use `--guest-space <SPACE_ID>` only for a known guest
 space. The required `--approved-test-plan` value refers to the actual current
 request, not a fabricated plan or broader approval. For example:
 
+Required permissions per activity: `skills/ke-router/references/kintone-access-setup.md`.
+Before the first write on an App, verify its real permissions read-only with
+`npm --prefix platform/ke-kintone-mcp run access:probe -- --app <APP_ID> --approved-read-scope "<current request>"`.
+`UNKNOWN` results are not `PASS`.
+
 ```powershell
 npm --prefix platform/ke-kintone-mcp run check
 npm --prefix platform/ke-kintone-mcp run test:connection -- --environment test --approved-test-plan "current user request: check connection"

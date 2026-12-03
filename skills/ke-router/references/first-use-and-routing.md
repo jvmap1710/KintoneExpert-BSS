@@ -97,6 +97,16 @@ command, or a tracked file. For browser sign-in, let the user sign in
 manually; never request or expose passwords, cookies, tokens, or browser
 storage.
 
+At project creation or the first tenant-dependent task, run
+`node scripts/ke-readiness.mjs` (read-only, offline), compare it with the tools
+actually loaded in the session, and ask the user ONCE for every missing item
+together. When credentials are missing, point to `kintone-access-setup.md` and
+state which permissions the requested work needs (read-only vs build vs
+deploy). Before the first write on an App, run the read-only access probe for
+that App (`npm --prefix platform/ke-kintone-mcp run access:probe -- --app <ID>
+--approved-read-scope "<current request>"`) and include its result in the
+capability inventory; `UNKNOWN` permissions stay unverified.
+
 Credentials, admin roles, a configured default, or prior approvals are not
 authority for the current task. Follow the user's current scope and approval
 for each operation. A fresh KE setup exposes all tools published by its
