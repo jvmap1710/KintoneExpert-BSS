@@ -64,19 +64,12 @@ split every App into its own sheet. Never package customer-filled source data.
 
 ## Workflow and Business Rules Excel
 
-For this BA intake deliverable, use
-`references/workflow-excel-template.md` and its packaged XLSX asset with blank
-input and synthetic example sheets.
-Use this single BA-review template for blank forms and filled drafts alike;
-copy it and preserve its brown-orange style instead of generating a separate
-teal or otherwise redesigned template.
-Keep one workflow per sheet, allow multiple workflows in one workbook, and
-keep business rules inline without requiring IDs/codes or a separate rules
-sheet. Keep Structure and Permissions in separate workbooks. The Agent creates
-a Draft for BA Review and the BA edits that same workbook; preserve versions
-and make evidence-backed normalizations visible. Customer examples remain
-private and are never shared template assets. A BA-reviewed workbook does not
-authorize tenant inspection, build, or deployment.
+For this BA intake deliverable, copy the packaged workbook and follow
+`references/workflow-excel-template.md` (format) and
+`../ke-ba-teo/references/workflow-excel-intake.md` (interpretation). Keep
+Structure and Permissions in separate workbooks; customer examples stay private.
+A BA-reviewed workbook does not authorize tenant inspection, build, or
+deployment.
 
 ## Permissions Excel
 

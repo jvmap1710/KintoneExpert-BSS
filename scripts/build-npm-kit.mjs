@@ -44,6 +44,8 @@ const payload = [
   "scripts/migrate-projects.mjs",
   "scripts/run-live-e2e.mjs",
   "scripts/test-runtime-hardening.mjs",
+  "scripts/workbook-check.mjs",
+  "scripts/workbook-read.mjs",
   "scripts/lib",
   "skills",
 ];

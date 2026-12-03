@@ -45,6 +45,12 @@ the generated workbook and read content back before delivery.
 
 ## Read the entire workbook, not just visible rows
 
+First run `node scripts/workbook-check.mjs --type structure <file.xlsx>` and
+`node scripts/workbook-read.mjs --type structure <file.xlsx>` (JSON to stdout, or
+`--out` into the project's `private/` folder only). The JSON assists reading but
+does not replace the visual review below; turn errors/warnings into BA
+questions and never edit the BA file.
+
 Inspect sheet names, headers, merged regions, rich-text runs, strikethrough,
 colors, comments and hidden/filtered rows together with values. Render relevant
 regions when visual meaning is unclear. Red text alone does not mean deleted.

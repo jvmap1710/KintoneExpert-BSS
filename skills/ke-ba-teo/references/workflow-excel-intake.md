@@ -51,6 +51,10 @@ questions.
 
 ## Review and return
 
+Run `node scripts/workbook-check.mjs --type workflow <returned.xlsx>` on a BA-returned
+workbook first. Turn each finding into a question for the BA; never auto-fix
+or overwrite the returned file.
+
 Check that each workflow is on its own sheet and the eight column meanings and
 order match the template. Use the packaged Vietnamese headers unless the
 requested/configured output language calls for translated labels; do not add

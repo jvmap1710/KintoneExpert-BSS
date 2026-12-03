@@ -72,7 +72,10 @@ stretching or obscuring the workflow sheet. Customer examples and source
 material remain in the project workspace; share them only with explicit
 authorization for that exact material.
 
-Before delivery, follow `office-output.md`: validate, render and inspect the
+Before delivery, run `node scripts/workbook-check.mjs --type workflow <file.xlsx>` and
+fix every error (use `--allow-sample` only for the packaged template itself;
+warnings such as the missing Draft label need a decision). Then follow
+`office-output.md`: validate, render and inspect the
 guidance and representative workflow sheets, read content back, and confirm
 that the eight headers, blank rows where applicable, and version are correct.
 Keep an Agent-filled file labeled **Draft for BA Review** until the BA reviews

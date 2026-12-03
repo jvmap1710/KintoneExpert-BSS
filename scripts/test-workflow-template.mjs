@@ -1,31 +1,15 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { inflateRawSync, gunzipSync } from 'node:zlib';
+import { gunzipSync } from 'node:zlib';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readZip, stripNamespaces } from './lib/xlsx-reader.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const asset = 'skills/ke-document-writer/assets/KE-BA-Workflow-BusinessRules-Template-vi.xlsx';
-// Read central-directory ZIP entries, including archives using data descriptors.
 const bytes = await readFile(path.join(root, asset));
-let end = bytes.length - 22;
-while (end >= Math.max(0, bytes.length - 65557) && bytes.readUInt32LE(end) !== 0x06054b50) end--;
-assert(end >= 0, 'ZIP directory missing');
-let offset = bytes.readUInt32LE(end + 16);
-const entries = new Map();
-for (let i = 0; i < bytes.readUInt16LE(end + 10); i++) {
-  assert.equal(bytes.readUInt32LE(offset), 0x02014b50);
-  const size = bytes.readUInt32LE(offset + 20), method = bytes.readUInt16LE(offset + 10);
-  const nameLength = bytes.readUInt16LE(offset + 28), extra = bytes.readUInt16LE(offset + 30), comment = bytes.readUInt16LE(offset + 32);
-  const name = bytes.subarray(offset + 46, offset + 46 + nameLength).toString();
-  const local = bytes.readUInt32LE(offset + 42);
-  const start = local + 30 + bytes.readUInt16LE(local + 26) + bytes.readUInt16LE(local + 28);
-  const raw = bytes.subarray(start, start + size);
-  assert([0, 8].includes(method), 'Unsupported ZIP compression');
-  entries.set(name, method === 8 ? inflateRawSync(raw) : raw);
-  offset += 46 + nameLength + extra + comment;
-}
-const xml = buffer => buffer.toString().replace(/(<\/?)[A-Za-z_][\w.-]*:/gu, '$1');
+const entries = readZip(bytes);
+const xml = buffer => stripNamespaces(buffer.toString());
 const workbook = xml(entries.get('xl/workbook.xml'));
 assert.deepEqual([...workbook.matchAll(/<sheet\s[^>]*name="([^"]+)"/gu)].map(m => m[1]), ['01_HuongDan', '02_Workflow', '03_ViDu_GiaLap']);
 assert(!/state="(?:hidden|veryHidden)"/u.test(workbook));

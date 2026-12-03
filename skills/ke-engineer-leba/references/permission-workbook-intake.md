@@ -45,6 +45,11 @@ do not require conversion to a KE template or technical codes before reading it.
 
 ## 1. Read the workbook as the BA sees it
 
+0. Run `node scripts/workbook-check.mjs --type permissions <file.xlsx>` and
+   `node scripts/workbook-read.mjs --type permissions <file.xlsx>` first (output to
+   stdout or the project's `private/` folder only). The JSON assists reading but
+   does not replace the visual review below (layout, merges, revision marks,
+   comments). Turn errors/warnings into BA questions; never edit the BA file.
 1. Select and validate the intended project; open only the authorized file.
    Record filename/version and source sheet/range. Keep the original untouched;
    use a private copy for rendering if the tool may save or alter the workbook.
