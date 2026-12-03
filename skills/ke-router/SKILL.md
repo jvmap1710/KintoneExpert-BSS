@@ -22,6 +22,12 @@ Explain that tenant inspection is read-only by default and implementation
 writes/deployment follow the repository approval rules. Follow
 `references/first-use-and-routing.md`.
 
+For every expert, use Kintone MCP for each supported operation. Use Playwright
+only for an identified Kintone MCP capability gap, including visual/runtime
+evidence unavailable from settings APIs. An unloaded, failing or policy-blocked
+MCP is not such a gap; diagnose it instead of substituting browser operations.
+Apply the per-operation rule in AGENTS.md to routing and handoffs.
+
 Playwright MCP is the default browser evidence channel for every expert.
 Chrome DevTools MCP is reserved for deep JavaScript, network, DOM/CSS, or
 performance diagnosis after Playwright reproduces a symptom. Apply

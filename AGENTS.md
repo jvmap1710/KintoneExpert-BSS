@@ -102,6 +102,17 @@ expanded scope, then read the affected records back after the write.
 
 ## MCP-first execution boundary
 
+Choose the channel per operation for every KE role. If the published Kintone
+MCP supports the required operation, use it rather than performing the same
+operation through Playwright or direct REST. Use Playwright only for a concrete
+capability absent from Kintone MCP, including visual/runtime browser evidence
+that settings APIs cannot provide. State that gap before switching channels.
+An unloaded server, authentication error, timeout or policy-disabled tool is
+not a capability gap: diagnose it and keep affected operations blocked; do
+not silently fall back to browser/REST. Explicit user-approved channel
+exceptions remain scoped to the named operation. Tool exposure never grants
+write, deployment, test-data or deletion permission.
+
 Demo/PoC and customer implementations use the `kintone` MCP tools exposed in
 the active Codex session. Before Kintone work, confirm those tools are
 available. For an explicit connection-check request, run the safe local config
