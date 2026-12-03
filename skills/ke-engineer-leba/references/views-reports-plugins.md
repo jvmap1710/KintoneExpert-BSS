@@ -2,8 +2,8 @@
 
 `@kintone/mcp-server` 1.11.2 has no tools for App views, reports (graphs) or
 App plug-ins. This is a real MCP capability gap, not a Kintone limitation, so
-the approved channel is the Kit's guarded REST helper, after the user approves
-the exact change (see `channel-and-fallback.md`). Never write a project-local
+the tier-2 channel is the Kit's guarded REST helper, after the usual approval
+of the exact change (see `channel-and-fallback.md`). Never write a project-local
 REST script for these; the shared commands bind authorization, hash, removals
 and read-back. They write to the pre-live App only and never deploy; deployment
 stays a separate approval and uses the MCP deploy tool.

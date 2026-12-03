@@ -646,7 +646,18 @@ const channelFallback = await readText(
   "skills/ke-engineer-leba/references/channel-and-fallback.md",
 );
 if (!channelFallback.includes("MCP is the default channel, not the exclusive channel")) {
-  failures.push("channel-and-fallback.md: MCP-first fallback contract is missing");
+  failures.push("channel-and-fallback.md: channel priority contract is missing");
+}
+if (!channelFallback.includes("not an exceptional fallback")) {
+  failures.push("channel-and-fallback.md: REST-as-normal-second-channel rule is missing");
+}
+if (
+  !agentsRules.includes("## Channel priority: MCP → REST → Playwright") ||
+  !/1\. \*\*Kintone MCP\.\*\*[\s\S]*2\. \*\*Official Kintone REST API\*\*[\s\S]*3\. \*\*Playwright \(browser UI\)\*\*/.test(agentsRules) ||
+  !agentsRules.includes("not an exceptional fallback") ||
+  agentsRules.includes("MCP-first execution boundary")
+) {
+  failures.push("AGENTS.md: three-tier channel order (MCP, REST, Playwright) is missing");
 }
 if (!engineerSkill.includes("without another channel-choice review")) {
   failures.push("ke-engineer-leba: approved REST execution contract is missing");

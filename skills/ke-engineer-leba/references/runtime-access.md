@@ -71,7 +71,7 @@ upstream capability gap.
 
 Never read `node_modules`, `@kintone/mcp-server/dist`, or package source to
 reverse-engineer tools. Never emulate MCP with shell JSON-RPC or bypass it with
-an unapproved REST call. For a parameter error, use the tool schema supplied by
+an unguarded or ad-hoc REST call. For a parameter error, use the tool schema supplied by
 the active session and make at most one corrected call. For an unavailable
 tool, timeout, or repeated failure, return the exact error and the preflight
 commands; do not continue investigating runtime internals. Stop mutation

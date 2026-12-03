@@ -1,14 +1,16 @@
 # Browser evidence and diagnostics
 
-Kintone MCP takes priority per operation. Do not use browser settings pages to
-perform a read/write already supported by its published tools. Before a browser
-fallback, identify the exact unsupported operation. A missing/unloaded MCP,
-authentication failure, timeout or user-disabled tool is not permission to
-substitute Playwright. Diagnose the cause and report the affected operation
-blocked. Visual rendering, browser event behavior and screenshots are separate
-evidence requirements that metadata/record APIs cannot satisfy; Playwright
-remains appropriate for those requirements. Preserve explicit scoped channel
-exceptions and write approvals as defined in AGENTS.md.
+Channel priority per operation is MCP, then official REST, then Playwright.
+Do not use browser settings pages to perform a read/write that MCP or the Kit's
+guarded REST helpers already support. Before switching to the browser, state
+the exact operation that neither MCP nor REST can do (for example plug-in
+settings pages or UI-only features). A missing/unloaded MCP, authentication
+failure, timeout or user-disabled tool is not permission to substitute
+Playwright. Diagnose the cause and report the affected operation blocked.
+Visual rendering, browser event behavior and screenshots are separate evidence
+requirements that metadata/record APIs cannot satisfy; Playwright is the
+channel for those. Browser writes follow the same approval scope as MCP/REST
+writes (AGENTS.md).
 
 Playwright MCP is KE's primary browser channel for every expert. Use it when a
 claim depends on what a user can actually see or do in Kintone: form content,

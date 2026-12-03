@@ -58,17 +58,27 @@ If scope changes, update the inventory and seek approval only for the new
 configuration/operation delta. Do not toggle tool filters for ordinary tasks;
 preserve any custom filter unless the user explicitly approves changing it.
 
+## Channel tiers
+
+Tier per operation, in order: **1** Kintone MCP; **2** official Kintone REST
+through the Kit's guarded helpers (normal second channel, no separate
+channel-exception approval; the usual exact App/operation/scope/environment
+approval and deploy/delete/test-data gates still apply); **3** Playwright, only
+when neither MCP nor REST can do it, stating the gap first. Record the tier in
+the "Execution channel" of each inventory row. Operations the published MCP
+supports (Space/App creation, fields, layout, records, deploy) are tier 1.
+
 ## Known MCP capability gaps with a guarded Kit helper
 
 The published Kintone MCP (1.11.2) does not expose these; the guarded Kit REST
-helper is the approved channel once the user approves the exact change. Mark
+helper (tier 2) is the channel once the usual approval of the exact change is given. Mark
 them with this channel in the inventory instead of `UNRESOLVED`:
 
-| Operation | Channel | Command / operation | Reference |
-| --- | --- | --- | --- |
-| App views (list/calendar/custom) | Kit REST helper | `views:stage` / `views.stage` | `views-reports-plugins.md` |
-| Reports (graphs) | Kit REST helper | `reports:stage` / `reports.stage` | `views-reports-plugins.md` |
-| Add App plug-ins | Kit REST helper | `plugins:stage` / `app-plugins.stage` | `views-reports-plugins.md` |
-| Read views / reports / App plug-ins (IDs, order) | Kit REST helper, read-only, no authorization | `views:read`, `reports:read`, `plugins:read` (`--preview` for pre-live) | `views-reports-plugins.md` |
-| Plug-in needed for a requirement | `plugins:installed` check, then `plugins:stage` + browser configuration; if not installed, the approved-plan download/install flow (ask the user for form details and consent) | `plugins:installed`, `plugins:stage` | `plugin-installation.md`, `native-plugin-configuration.md` |
-| Plug-in settings, plug-in removal | Plug-in settings UI via Playwright, user-approved | none (REST cannot do it) | `views-reports-plugins.md` |
+| Operation | Tier | Channel | Command / operation | Reference |
+| --- | --- | --- | --- | --- |
+| App views (list/calendar/custom) | 2 | Kit REST helper | `views:stage` / `views.stage` | `views-reports-plugins.md` |
+| Reports (graphs) | 2 | Kit REST helper | `reports:stage` / `reports.stage` | `views-reports-plugins.md` |
+| Add App plug-ins | 2 | Kit REST helper | `plugins:stage` / `app-plugins.stage` | `views-reports-plugins.md` |
+| Read views / reports / App plug-ins (IDs, order) | 2 | Kit REST helper, read-only, no authorization | `views:read`, `reports:read`, `plugins:read` (`--preview` for pre-live) | `views-reports-plugins.md` |
+| Plug-in needed for a requirement | 2 then 3 | `plugins:installed` check, then `plugins:stage` + browser configuration; if not installed, the approved-plan download/install flow (ask the user for form details and consent) | `plugins:installed`, `plugins:stage` | `plugin-installation.md`, `native-plugin-configuration.md` |
+| Plug-in settings, plug-in removal | 3 | Plug-in settings UI via Playwright (browser writes follow the same approval scope) | none (REST cannot do it) | `views-reports-plugins.md` |

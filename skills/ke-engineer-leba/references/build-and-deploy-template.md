@@ -14,7 +14,7 @@ missing; list those gaps rather than guessing creation/reuse decisions.
 | Classification | `test` / `production` / `unknown` (treated as production), evidence, user confirmation date; see `AGENTS.md` "Environment safety" |
 | Baseline | Live revision and inspected settings |
 | Approved scope | Fields, layout, views, workflow, permissions, customization |
-| Execution channel | MCP or approved official REST/UI per operation |
+| Execution channel | Tier per operation: 1 MCP, 2 official REST via Kit helper, 3 Playwright |
 
 ## Design-to-tenant reconciliation
 

@@ -25,7 +25,9 @@ host-neutral; this table maps the host-specific mechanics.
   `NODE_TLS_REJECT_UNAUTHORIZED`; fix the variable at its reported source and
   fully restart the host app.
 
-- Browser work uses only the project `playwright` MCP server declared in
+- Channel priority is the same in both hosts: MCP, then official REST via the
+  Kit's guarded helpers, then Playwright (AGENTS.md "Channel priority").
+- Browser work (tier 3) uses only the project `playwright` MCP server declared in
   `.mcp.json` (Codex: `.codex/config.toml`), which starts KE's isolated-session
   launcher `platform/ke-browser-mcp/scripts/launch-playwright.mjs`. A host or
   plugin may also expose its own Playwright server (for example

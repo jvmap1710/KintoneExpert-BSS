@@ -63,6 +63,14 @@ or inject undocumented calls. Prefer the supplied settings interface.
 
 ### Approved-plan download and installation
 
+**Official download source:** the Kintone plug-in index
+<https://www.kintone.com/en-sea/features/plugins/>. Each plug-in has its own page
+at `https://www.kintone.com/en-sea/features/plugins/<plugin-slug>/` (for example
+`advanced-lookup`, `media-player`). The page holds the description, manual and
+download form. Start there. Use links already recorded in
+`native-plugin-configuration.md` and the SA catalog. Do not search the web or
+click through other sites to find a package.
+
 When an approved implementation plan explicitly includes named Native plugins,
 the target tenant/Apps, installation or reuse, configuration scope and expected
 data effects, LeBa owns the complete scoped workflow: obtain the official

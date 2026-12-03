@@ -209,8 +209,9 @@ out-of-scope entries and prepare recovery from the inspected settings. Verify
 active published tool schemas and official update semantics; do not send a
 partial guessed ACL where the operation replaces an array. Stop on an unexpected
 revision change and re-reconcile, rather than overwriting another person's work.
-Follow AGENTS.md for MCP-first execution and approved fallbacks. A missing tool
-or policy restriction does not authorize arbitrary REST/UI workarounds.
+Follow AGENTS.md "Channel priority: MCP → REST → Playwright". A policy
+restriction or unloaded tool is not a capability gap and does not authorize
+REST/UI workarounds; a genuine MCP gap goes to the guarded REST helper.
 
 ## 7. Verify the result, including denied access
 

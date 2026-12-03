@@ -120,18 +120,31 @@ Never expand a write from a filtered subset to all readable records silently.
 Report the newly matched count and identifiers and obtain confirmation for the
 expanded scope, then read the affected records back after the write.
 
-## MCP-first execution boundary
+## Channel priority: MCP → REST → Playwright
 
-Choose the channel per operation for every KE role. If the published Kintone
-MCP supports the required operation, use it rather than performing the same
-operation through Playwright or direct REST. Use Playwright only for a concrete
-capability absent from Kintone MCP, including visual/runtime browser evidence
-that settings APIs cannot provide. State that gap before switching channels.
+Choose the channel per operation for every KE role, in this order:
+
+1. **Kintone MCP.** If the published MCP tools support the operation, use them.
+2. **Official Kintone REST API** through the Kit's guarded helpers
+   (`authorize:write` + `*:stage`; read helpers such as `views:read`,
+   `plugins:installed`). This is the normal second channel when MCP lacks the
+   operation, not an exceptional fallback, and needs no separate
+   channel-exception approval. The usual change approval still applies: exact
+   App, operation, data scope and environment; deployment, deletion and
+   test-data gates are unchanged. If no Kit helper exists yet for that REST
+   operation, say so, then either use a narrowly scoped helper built under the
+   existing authentication/authorization conventions or ask the user to approve
+   that exact REST call. Never use ad-hoc credential headers.
+3. **Playwright (browser UI)** only when neither MCP nor REST can do it (for
+   example plug-in settings pages, UI-only features, visual/runtime evidence,
+   user-guide capture). State the gap before switching. Browser writes follow
+   the same approval scope.
+
 An unloaded server, authentication error, timeout or policy-disabled tool is
-not a capability gap: diagnose it and keep affected operations blocked; do
-not silently fall back to browser/REST. Explicit user-approved channel
-exceptions remain scoped to the named operation. Tool exposure never grants
-write, deployment, test-data or deletion permission.
+not a capability gap: diagnose it and keep affected operations blocked; do not
+switch channels. Never bypass user tool restrictions through REST, browser or
+shell. Chrome DevTools stays an escalation channel for diagnostics. Tool
+exposure never grants write, deployment, test-data or deletion permission.
 
 Use the `kintone` MCP tools exposed in the active host session (Codex or Claude
 Code; see `skills/ke-router/references/host-compatibility.md`). Before Kintone
@@ -159,9 +172,9 @@ upstream capability gap and is not App/account-scoped authorization. Follow
 `skills/ke-router/references/first-use-and-routing.md`.
 
 Never reverse-engineer MCP runtimes (`node_modules`, `dist/`, package source)
-or build JSON-RPC calls; use only the schemas exposed by active tools. Any
-approved REST/UI fallback, customization upload, Process Management, or
-`preview`-endpoint work follows
+or build JSON-RPC calls; use only the schemas exposed by active tools. REST
+operations, customization upload, Process Management, and `preview`-endpoint
+work follow
 `skills/ke-engineer-leba/references/channel-and-fallback.md`.
 
 ## Visible expert and role closure
@@ -244,8 +257,9 @@ HTML report contract below. Follow
 
 ## Browser evidence and diagnostics
 
-Playwright MCP is the primary browser channel for every KE expert whenever a
-claim depends on the live Kintone UI or user journey. PM, BA, SA, Engineer, and
+Playwright MCP is the primary channel for live Kintone UI and visual/runtime
+evidence for every KE expert (tier 3 above: not for writes that MCP or REST can
+perform) whenever a claim depends on the live UI or user journey. PM, BA, SA, Engineer, and
 Tester may gather role-appropriate browser evidence; browser writes follow the
 same scope and approval boundary as MCP/REST writes. By default, use an isolated
 browser session with no shared persisted login. An explicit, valid

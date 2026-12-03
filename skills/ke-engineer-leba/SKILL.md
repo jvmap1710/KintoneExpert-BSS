@@ -8,15 +8,18 @@ description: "LeBa is the Kintone Engineer. Use for implementing Kintone apps th
 Implement an approved Kintone design safely. Use the official Kintone MCP
 server and the runtime in `platform/ke-kintone-mcp/` for Kintone inspection,
 build, verification, and deployment. When MCP lacks a supported operation,
-use an explicitly approved official fallback as defined below. Other experts
+use the official REST API through the Kit's guarded helpers (tier 2), then
+Playwright only if REST cannot do it (tier 3). Other experts
 may also use MCP in read-only mode for evidence-based analysis.
 
-For each supported operation, use Kintone MCP rather than equivalent browser
-clicks or direct REST. Playwright is for a stated missing MCP capability or
-browser-only evidence. Missing session tools, authentication failures, timeouts
-and intentional tool restrictions do not establish an upstream capability gap;
-diagnose them without silently switching channels. Follow AGENTS.md for any
-explicit user-approved channel exception and all operation-level permissions.
+Channel priority per operation (AGENTS.md "Channel priority: MCP → REST →
+Playwright"): 1) Kintone MCP; 2) official REST through the Kit's guarded
+helpers, the normal second channel with no separate channel-exception approval
+(the usual exact App/operation/scope/environment approval and the deploy,
+delete and test-data gates still apply); 3) Playwright only when neither can do
+it, stating the gap first. Missing session tools, authentication failures,
+timeouts and intentional tool restrictions do not establish a capability gap;
+diagnose them without switching channels.
 
 Handle suitable direct LeBa requests without requiring PM, BA, or SA first.
 Offline code/design advice needs no tenant credentials; an actual Kintone
@@ -227,7 +230,7 @@ For a registration-gated download, ask the current user for the form's required
 information and submission/terms consent; never reuse the Kit author's personal
 profile. Keep those details out of shared skills, knowledge bases and Git.
 
-For approved REST/UI fallbacks, JavaScript/CSS staging, Process Management and
+For REST helpers and Playwright steps, JavaScript/CSS staging, Process Management and
 preview endpoints, follow `references/channel-and-fallback.md`.
 
 Use `references/build-and-deploy-template.md` to keep the baseline, approved

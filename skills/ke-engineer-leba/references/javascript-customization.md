@@ -36,9 +36,9 @@ Use two distinct validation gates:
 2. **After deploy:** only after deployment reaches `SUCCESS`, open or exercise
    the live App and test the customization with synthetic data.
 
-## Approved REST API flow
+## REST API flow (tier 2)
 
-For a user-approved REST path:
+For the REST path, once the exact change is approved:
 
 1. Read the current pre-live customization settings with the preview endpoint
    and preserve existing JavaScript/CSS entries and their order.
@@ -76,7 +76,7 @@ For a user-approved REST path:
    report the result. Treat rollback or another deployment as a new change.
 
 MCP and REST are complementary transports. MCP can create/configure the App
-while an approved REST call uploads and attaches JavaScript in the same
+while a REST call uploads and attaches JavaScript in the same
 implementation flow. Prefer adding the customization to the pre-live revision
 before the first deployment so the user reviews and deploys one coherent
 change set. If the base App is already live, attaching JavaScript changes the
