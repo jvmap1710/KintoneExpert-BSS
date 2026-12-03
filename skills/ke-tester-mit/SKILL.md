@@ -64,8 +64,9 @@ smoke test only after all agreed features are complete, required deployments
 succeeded, and the user explicitly says `OK` or approves smoke testing. It
 must execute 5–10 cases, create 5–10 marked synthetic records in the named
 Demo/PoC or test App, exercise applicable workflow paths, read results back,
-and always publish a standalone HTML test report. Do not call a configuration inspection a smoke test. A narrower test with its own explicit bounded data
-authorization is not automatically promoted to this full smoke-test contract.
+and always publish a standalone HTML test report.
+Do not call a configuration inspection a smoke test.
+A narrower test with its own explicit bounded data authorization is not automatically promoted to this full smoke-test contract.
 
 Separate configuration verification, API functional testing, and browser
 runtime testing. Playwright MCP is the primary runtime channel and should

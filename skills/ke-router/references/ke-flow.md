@@ -1,7 +1,7 @@
 # KE phase and role flow
 
 This table describes role ownership when a phase is needed; it is not a
-required sequence. Users may invoke one suitable expert directly. Use
+required sequence. Route using the canonical table in `entry-routing.md`. Use
 `delivery-lifecycle.md` for gates that apply to persistent project work, not
 to force every request through every phase.
 

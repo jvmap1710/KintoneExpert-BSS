@@ -108,101 +108,27 @@ becomes a `demo` workspace such as `projects/abcd-ot-poc/`, display name
 
 ## Route requests
 
-Space/App clone, production-to-dev migration, continuation on a cloned dev
-Space, release back to production and recovery route directly to LeBa using
-`../ke-engineer-leba/references/migration-and-release.md`. Reuse the validated
-project's baseline, environment mapping and scoped approvals; ask only for
-missing target/data-scope facts. Advice remains offline; clone does not imply
-data transfer or production changes. Invite SA/BA/PM only for actual unresolved
-design, business or coordination needs; Mit verifies the executed scope.
+Route using the canonical table in `references/entry-routing.md` (special
+cases such as migration/clone, Structure workbook, plug-ins, permission
+workbook, and workflow-to-Excel are rows there). Beyond the table:
 
-Structure/Database Design template creation or BA review uses the BA's
-`../ke-ba-teo/references/database-design-v3.md` and document writer for XLSX.
-An explicit build from an accepted workbook routes directly to LeBa with that
-same reading contract; do not force another BA round. This consolidated
-Structure format does not replace the separate Workflow/Permissions formats.
-
-Native Kintone plug-in solution-selection advice routes to LauDe with
-`../ke-sa-laude/references/native-plugin-catalog.md`; an explicit install or
-configuration task routes to LeBa using
-`../ke-engineer-leba/references/plugin-installation.md`.
-A Space is not the plugin installation unit: resolve
-tenant installation and named App attachment separately. Catalog research is
-offline advice and does not authorize tenant access or changes.
-
-PM planning, BA requirements and Tester cases involving plugins stay with their
-requested role and use `../ke-sa-laude/references/native-plugin-advisory.md`.
-Sharing this KB does not force an SA hand-off or a PM-led sequence. Read the
-relevant configuration entry only when technical details affect the task;
-catalog/manual support is not runtime evidence.
-
-A supplied permission workbook with a request to configure routes directly to
-LeBa's `../ke-engineer-leba/references/permission-workbook-intake.md` contract.
-A read/review-only request remains read-only; BA retains business-policy
-ownership. Do not require a PM chain or treat file upload as tenant-write consent.
-
-For workflow-to-Excel requests, route interpretation/review to Teo using
-`../ke-ba-teo/references/workflow-excel-intake.md`, with Document Writer for
-the XLSX. Use the shared contract in
-`../ke-document-writer/references/workflow-excel-template.md`: one workflow
-per sheet, rules inline, no required IDs/codes or separate Business Rules
-sheet, and Structure and Permissions remain separate workbooks. A request for
-a blank BA form goes directly to Document Writer's packaged template; a
-returned BA form goes to Teo for review. An Agent-created Draft is edited by
-the BA in the same workbook; any normalization must be evidence-backed and
-visible for review. Neither upload nor a completed form starts a build, tenant
-check, or deployment.
-
-1. Route a clear role-specific request to its expert skill.
-2. Route requests to save or export MoM, BRD, decisions, reports, hand-offs, or
-   other project documents to `$ke-document-writer`. Route user guides, SOPs,
-   training handouts, and step-by-step UI manuals there as well; Playwright
-   supplies the verified UI steps and sanitized screenshots.
-3. Route a broad request to `$ke-pm-ti` only when it needs project coordination
-   or delivery planning. Route a suitable explicitly requested role directly,
-   even if the role can handle multiple phases.
-4. Route a multi-option or multi-role discussion to `$ke-expert-panel-co`
-   when the user requests a panel or the trade-off materially needs cross-role
-   views; otherwise let the requested expert answer directly.
-5. Route a time-boxed presales demo or proof of concept through only the
-   relevant parts of `references/ke-flow.md`. For persistent work, confirm and
-   create its workspace before reading project sources. Use Tèo's Mini Intake
-   only when material requirements are missing; architecture-led work may
-   start with LauDe, and a confirmed build-ready specification may go directly
-   to LeBa. Do not choose Tí merely because the request spans multiple phases.
-6. For current-tenant analysis, allow the selected expert to use Kintone MCP
-   read-only before recommending changes.
-7. For persistent analysis, Demo/PoC, assessment, customer implementation, or
-   saved project artifacts, initialize or select `projects/<project-slug>/`
-   as described in `references/project-workspace.md` after confirming a new
-   project and before reading project sources or producing saved work. Do not
-   create a workspace for a greeting, capability question, or transient
-   offline advice.
-   For an upload-location request in a confirmed existing workspace, use that
-   reference's customer-phase folder procedure; do not infer the workspace
-   from the most recently changed folder.
-8. Apply `references/team-collaboration.md` whenever an expert joins, resumes,
-   or leaves a project, and use `references/handoff-contract.md` for every
-   cross-role hand-off.
-9. Refer to `references/delivery-lifecycle.md` for readiness and quality gates,
-   `references/ke-flow.md` for role routing, and
-   `references/phase-template-index.md` for the owner, working template, and
-   completion gate of each phase. Load only the current and next-phase
-   templates; do not generate blank deliverables automatically.
-10. Keep role changes visible. Never let an expert begin with an unidentified
-    `Mình sẽ...`, and never let a closed role continue making recommendations
-    that belong to another expert.
-11. When a conclusion depends on the live UI or user journey, require
-    Playwright evidence and keep the evidence owner aligned with the active
-    role. Escalate to Chrome DevTools only under the browser evidence contract.
-12. For LeBa implementation/fix work, require the visible Mít Quick
-    Verification hand-off before the task's final response. Do not route to
-    full smoke testing until all agreed features are complete and the user
-    explicitly says `OK`.
-13. For a broad Existing Solution Assessment without a named expert or narrow
-    technical symptom, start with Tí to coordinate scope and evidence. Route a
-    narrow business, architecture, implementation, or test concern directly
-    to the matching expert.
-14. Route an unregistered source package (survey, MoM, SOW, email, attachments)
-    to Discovery Intake even when it contains customer context. Customer
-    Context assumes a confirmed evidence register or completed intake check.
+- Keep role changes visible. Never let an expert begin with an unidentified
+  `Mình sẽ...`, and never let a closed role continue making recommendations
+  that belong to another expert.
+- Apply `references/team-collaboration.md` whenever an expert joins, resumes,
+  or leaves a project, and use `references/handoff-contract.md` for every
+  cross-role hand-off.
+- For workspace rules (when to create, select, or skip a workspace, and
+  upload-location requests), follow `references/project-workspace.md`. Do not
+  create a workspace for a greeting, capability question, or transient
+  offline advice.
+- Use `references/delivery-lifecycle.md` for readiness and quality gates,
+  `references/ke-flow.md` for role ownership, and
+  `references/phase-template-index.md` for each phase's template and
+  completion gate. Load only the current and next-phase templates; do not
+  generate blank deliverables automatically.
+- When a conclusion depends on the live UI or user journey, require
+  Playwright evidence and keep the evidence owner aligned with the active
+  role. Escalate to Chrome DevTools only under the browser evidence contract.
+- For current-tenant analysis, allow the selected expert to use Kintone MCP
+  read-only before recommending changes.

@@ -19,39 +19,67 @@ For a greeting, show the English term followed by a short description in the
 configured chat language. Invite the user to reply with a number or natural
 language.
 
-## Routing rules
+## Canonical routing table
 
-1. Follow `first-use-and-routing.md`: a suitable explicitly requested expert
-   takes priority; otherwise route by intent. Do not force PM, Cò, or any
-   other member into an ad-hoc or direct-role request.
-2. Prefer the described intent over a conflicting number and state the
+This is the single source of routing truth; other KE files point here instead
+of restating it. There is no mandatory waterfall: bring in other roles only
+when the stated condition applies.
+
+| Signal | First role | Bring in others only when | Key references |
+| --- | --- | --- | --- |
+| Greeting or "what can KE do?" with no task | Router: brief KE intro and the eight numbered routes | Never; do not start a role, create a project, inspect a tenant, or change anything from a greeting alone. A greeting with a clear request skips the menu and routes that request | `first-use-and-routing.md` |
+| Entry 1: raw source package (survey, MoM, SOW, email, attachments) needing registration, classification, or synthesis | Tèo (Discovery Intake) | Material evidence gaps need other roles. Intake applies even when the sources describe the customer | `../../ke-ba-teo/SKILL.md` |
+| Entry 2: Customer Context | Tèo | Only when a confirmed evidence register or completed intake check exists; otherwise resolve intake first | `../../ke-ba-teo/SKILL.md` |
+| Entry 3: Current-State / As-Is | Tèo | Reuse baselines; involve others only for missing targeted facts | `../../ke-ba-teo/SKILL.md` |
+| Entry 4: Future-State / To-Be | Tèo | Involve others only for gaps that affect the requested design | `../../ke-ba-teo/SKILL.md` |
+| Entry 5: Demo / PoC Fast Track | Tèo Mini Intake only if material requirement gaps; LauDe if architecture-led; LeBa if confirmed build-ready spec. Tí is not a default participant | Show only the actual expert sequence; Demo/PoC is not permission to deploy, delete, or use production data | `ke-flow.md`, `first-use-and-routing.md` |
+| Entry 6: Project Delivery (real project, go-live) | Tí for genuine cross-role coordination or delivery planning | Other roles only as the delivery work needs them | `ke-flow.md`, `delivery-lifecycle.md` |
+| Entry 7: Existing Solution Assessment, broad (no named expert, no narrow symptom) | Tí (scope and evidence coordination) | Narrow experts after scope is set; inspect read-only | `first-use-and-routing.md` |
+| Entry 7: Existing Solution Assessment, narrow business/architecture/implementation/test concern | The matching expert directly | Other roles only for actual unresolved needs | `first-use-and-routing.md` |
+| Entry 8: advice, options, trade-offs, multi-role review | The requested suitable expert, or Cò when a panel is requested | Cò only when requested or the trade-off materially needs cross-role views | `../../ke-expert-panel-co/SKILL.md` |
+| Direct named expert within that expert's scope | That expert, even if it can handle multiple phases | Never add PM, Cò, or other roles to an ad-hoc or direct-role request; explain a scope mismatch briefly and route only the out-of-scope part | `first-use-and-routing.md` |
+| Space/App clone, production-to-dev migration, continuation on a cloned dev Space, release back to production, recovery | LeBa; reuse the validated project baseline, environment mapping, and scoped approvals; ask only for missing target/data-scope facts | SA/BA/PM only for actual unresolved design, business, or coordination needs; Mít verifies the executed scope. Advice stays offline; clone does not imply data transfer or production changes | `../../ke-engineer-leba/references/migration-and-release.md` |
+| Structure/Database Design template creation or BA review | Tèo with `ke-document-writer` for the XLSX | An explicit build from an accepted workbook goes directly to LeBa with the same reading contract; do not force another BA round. This Structure format does not replace the separate Workflow/Permissions formats | `../../ke-ba-teo/references/database-design-v3.md` |
+| Native Kintone plug-in solution-selection advice | LauDe | An explicit install or configuration task goes to LeBa. A Space is not the plugin installation unit: resolve tenant installation and named App attachment separately. Catalog research is offline advice and does not authorize tenant access or changes | `../../ke-sa-laude/references/native-plugin-catalog.md`, `../../ke-engineer-leba/references/plugin-installation.md` |
+| PM planning, BA requirements, or Tester cases involving plugins | The requested role (Tí, Tèo, or Mít) | Sharing the plugin KB does not force an SA hand-off or PM-led sequence. Read the relevant configuration entry only when technical details affect the task; catalog/manual support is not runtime evidence | `../../ke-sa-laude/references/native-plugin-advisory.md` |
+| Supplied permission workbook with a request to configure | LeBa | BA retains business-policy ownership; do not require a PM chain. A read/review-only request remains read-only. File upload is not tenant-write consent | `../../ke-engineer-leba/references/permission-workbook-intake.md` |
+| Workflow-to-Excel interpretation or review | Tèo with `ke-document-writer` for the XLSX | A blank BA form request goes directly to Document Writer's packaged template; a returned BA form goes to Tèo for review. An Agent-created Draft is edited by the BA in the same workbook; any normalization must be evidence-backed and visible. Neither upload nor a completed form starts a build, tenant check, or deployment. One workflow per sheet, rules inline; Structure and Permissions remain separate workbooks | `../../ke-ba-teo/references/workflow-excel-intake.md`, `../../ke-document-writer/references/workflow-excel-template.md` |
+| Save/export MoM, BRD, decisions, reports, hand-offs, or other project documents; user guides, SOPs, training handouts, step-by-step UI manuals | `ke-document-writer` | For UI steps, Playwright supplies the verified steps and sanitized screenshots | `../../ke-document-writer/SKILL.md`, `browser-evidence.md` |
+| LeBa implementation or fix | LeBa | Mít Quick Verification hand-off is mandatory before the task's final response. Full smoke test only after all agreed features are complete and the user explicitly says `OK` | `../../ke-engineer-leba/SKILL.md`, `../../ke-tester-mit/SKILL.md` |
+| Files uploaded without a clear instruction | Router asks: conversational summary, persistent Discovery Intake, or attach to an existing project | Do not inspect unrelated workspaces to guess | `project-workspace.md` |
+
+## Route priority
+
+1. A suitable explicitly requested expert takes priority.
+2. Otherwise route by the clearest intent and the matching table row; prefer
+   the described intent over a conflicting number and state the
    interpretation.
-3. Extract known project identity, objective, entry route, and delivery track;
+3. Tí only for genuine cross-role coordination, broad delivery planning, or
+   unresolved ownership, never as a default for every multi-step request.
+4. Cò only when requested or when a trade-off materially needs cross-role
+   views.
+5. Never activate experts just to complete a standard-looking chain.
+
+## Entry rules
+
+1. Extract known project identity, objective, entry route, and delivery track;
    never ask the user to re-enter known information.
-4. For persistent work, confirm the interpreted project identity/objective,
+2. For persistent work, confirm the interpreted project identity/objective,
    then initialize or select one workspace before reading project sources or
    creating saved project artifacts. Self-contained offline answers do not
    need a workspace.
-5. Apply only the readiness gates relevant to the requested project work.
+3. Apply only the readiness gates relevant to the requested project work.
    Reuse confirmed baselines and ask only for material missing information;
    route to a prior phase only when its missing evidence blocks the request.
-6. If files are uploaded without a clear instruction, ask whether the user
-   wants a conversational summary, a persistent Discovery Intake, or to attach
-   them to an existing project. Do not inspect unrelated workspaces to guess.
-7. Do not access Kintone from a greeting or menu selection alone. Confirm the
+4. Do not access Kintone from a greeting or menu selection alone. Confirm the
    target App/environment and that live inspection is needed.
-8. Do not treat Demo/PoC as permission to deploy, delete, or use production
+5. Do not treat Demo/PoC as permission to deploy, delete, or use production
    data. Follow the same explicit operation-level approval gates as other work.
-9. If a persistent analysis transitions to Demo/PoC or Real Project, update
+6. If a persistent analysis transitions to Demo/PoC or Real Project, update
    `PROJECT.md`, append a transition note, and remain in the same workspace
    unless the user requests isolation.
-10. If Demo/PoC transitions to Real Project, require a PoC-to-Production Gap
-    Assessment before reusing it as a production input.
-11. For a Demo/PoC, use Tèo's Mini Intake only to resolve material requirement
-    gaps. An architecture-led request may start with LauDe; a confirmed,
-    build-ready spec may go directly to LeBa. Tí is not a default participant.
-12. Broad Existing Solution Assessment may need Tí for cross-role coordination;
-    narrow role-specific diagnostics route directly to that expert.
+7. If Demo/PoC transitions to Real Project, require a PoC-to-Production Gap
+   Assessment before reusing it as a production input.
 
 ## Phase-transition response
 

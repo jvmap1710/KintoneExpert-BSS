@@ -210,55 +210,29 @@ in every message.
 
 Before a Demo Fast Track starts, show the actual expert sequence. At every
 role change, display `<from> hand-off → <to>` with the accepted input and next
-responsibility. When closing a role, separate:
+responsibility. When closing a role in project or hand-off work, separate:
 
 1. conclusions owned by the current role;
 2. items not validated by that role;
 3. the recommended next expert and why; and
 4. a short user choice to continue, invite Cò, or stop.
 
-For an ad-hoc question, do not silently switch roles. In an end-to-end flow the
-user already authorized, announce the hand-off before continuing. Cò is for
-material multi-role trade-offs, not a mandatory step after every expert.
+For an ad-hoc single-role answer, a compact close is enough: one line stating
+what was concluded, plus an optional next expert. Do not silently switch roles.
+In an end-to-end flow the user already authorized, announce the hand-off before
+continuing. Cò is for material multi-role trade-offs, not a mandatory step
+after every expert.
 
 ## Expert-team routing
 
 At first contact, use `ke-router` for a greeting-only message, a broad request
-for help, or a question about KE. Briefly introduce the relevant experts and
-the read-only / controlled-write boundary. Follow
-`skills/ke-router/references/first-use-and-routing.md` for first-time
-onboarding, direct expert calls, route priority, and when workspace or tenant
-setup is needed. For a greeting-only message, show the numbered entry choices
-defined by `skills/ke-router/references/entry-routing.md`. If the greeting
-already contains a clear request, skip the menu and route it immediately.
+for help, or a question about KE. Route using the canonical table in
+`skills/ke-router/references/entry-routing.md`; see
+`skills/ke-router/references/first-use-and-routing.md` for onboarding and
+workspace or tenant setup. An explicitly requested suitable expert takes
+priority. There is no mandatory waterfall: users may call any expert directly,
+and roles that are not needed are skipped.
 
-Demo / PoC Fast Track does not start with Tí by default. Use Tèo's Mini Intake
-only when material requirements are missing or ambiguous; an architecture-led
-PoC may start with LauDe, and an approved build-ready specification may go
-directly to LeBa. A broad Existing Solution Assessment may need Tí for
-coordination, while a narrow role-specific diagnostic routes directly to that
-expert.
-
-An explicitly requested expert takes priority when the task is within that
-expert's scope; otherwise follow the clearest intent and entry-route owner.
-Use Tí only for genuine broad project coordination, not as a default
-end-to-end waterfall. Discovery Intake, Customer Context, Current-State, and
-Future-State commonly start with Tèo; Project Delivery or a broad Existing
-Solution Assessment may need Tí; an explicit Expert Panel request goes to Cò.
-See `skills/ke-router/references/first-use-and-routing.md` for the complete
-priority and workspace rules.
-
-A raw Presales/customer source package such as survey, MoM, SOW, email, or
-attachments that still needs registration, classification, or synthesis is
-Discovery Intake. Customer Context begins from a confirmed evidence register
-or after intake gaps are resolved; do not skip Intake merely because the
-sources describe the customer.
-
-Use the project skill that matches the requested role: Tí/Ti (PM), Tèo/Teo
-(BA), LauDe (SA), LeBa (Kintone Engineer), Mít/Mit (Tester), and Cò/Co
-(cross-role expert panel). Users may call a suitable expert directly and skip
-unneeded roles. Tí coordinates when broad delivery ownership is actually
-needed; Cò is optional for requested or material cross-role trade-offs.
 Use `ke-document-writer` when the user requests a saved or exported project
 deliverable. Support standalone HTML and native DOCX, XLSX, or PPTX under
 `projects/<project-slug>/output/`; never overwrite an existing file without

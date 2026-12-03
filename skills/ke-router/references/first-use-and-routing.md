@@ -20,27 +20,7 @@ but they are starting choices, not a mandatory sequence.
 
 ## Route priority
 
-Apply this order:
-
-1. An explicitly requested expert, when the requested task is within that
-   expert's scope.
-2. The clearest intent and entry-route owner in `entry-routing.md`.
-3. Tí/PM only for genuine cross-role project coordination, broad delivery
-   planning, or unresolved ownership—not as a default for every multi-step
-   request.
-
-An explicit request for Cò/Expert Panel is honored. A broad, multi-role
-trade-off may warrant Cò; an ordinary role-specific question does not.
-Explain a mismatch briefly and route only the out-of-scope part when needed.
-Never activate additional experts just to complete a standard-looking chain.
-
-For Demo/PoC work, use Tèo's Mini Intake only when material requirements are
-missing or ambiguous. An architecture-led request may start with LauDe. A
-confirmed, build-ready specification may go directly to LeBa. For existing
-solutions, route a narrow business, architecture, implementation, or testing
-question directly to that expert; use Tí for broad coordination only.
-Discovery Intake is appropriate when a raw source package still needs
-registration, classification, or synthesis.
+Route using the canonical table and priority list in `entry-routing.md`.
 
 ## Advice versus persistent project work
 
