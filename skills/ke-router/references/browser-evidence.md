@@ -35,8 +35,15 @@ runtime JavaScript, responsive behavior, or a final deployed result.
    authorizes only its bounded synthetic records and workflow actions.
 5. Keep navigation within the configured customer tenant and links required by
    the task. Do not inspect unrelated open tabs or browser-profile data.
-6. The isolated default stages artifacts in ignored `.tmp` storage. Before
-   project reporting, validate the project and save or move raw screenshots,
+6. The isolated default stages artifacts in the ignored
+   `.tmp/browser-output/session-*` directory, which is also the Playwright
+   process working directory. Save screenshots/snapshots with a **bare
+   filename** (e.g. `form-new.png`): they land in that session directory,
+   never in the Kit root. Do not pass absolute or `..` paths in isolated mode;
+   Playwright restricts named files to that directory. In bound mode
+   (`KE_PROJECT_SLUG` + `KE_BROWSER_IDENTITY`) the working directory is
+   `projects/<slug>/private/browser-evidence/<identity>/`, so bare filenames
+   are saved there directly. Before project reporting, validate the project and save or move raw screenshots,
    traces, and browser logs to
    `projects/<project-slug>/private/browser-evidence/<run-id>/`. Reports under
    `output/` contain redacted evidence IDs, not secrets or customer data; never
@@ -46,6 +53,13 @@ runtime JavaScript, responsive behavior, or a final deployed result.
 8. If Playwright cannot execute a required runtime check, mark it `BLOCKED`.
    API, configuration, or unit evidence is not a substitute for browser
    runtime evidence.
+
+## Plug-in settings via browser
+
+For configuring App plug-in settings (a REST/MCP gap), follow "Configure
+settings in the browser" in
+[plugin-installation.md](../../ke-engineer-leba/references/plugin-installation.md);
+that procedure uses the evidence rules above.
 
 ## Chrome DevTools escalation
 

@@ -689,5 +689,19 @@ import {
   assert.equal(calls.at(-1).path, "/k/v1/app/plugins.json?app=5");
   assert.equal(pl.plugins[0].id, "x");
   await assert.rejects(readAppSettings({ client: fake({}), kind: "views", appId: "x" }), /positive integer/u);
+  // F33: installed plug-ins list (mocked fetch/client), pagination and 403
+  const { readInstalledPlugins } = await import("./lib/read-app-settings.mjs");
+  const pagePaths = [];
+  const bigPage = Array.from({ length: 100 }, (_, i) => ({ id: `p${i}`, name: `N${i}`, version: i }));
+  const pager = { request: async (path) => { pagePaths.push(path); return pagePaths.length === 1 ? { plugins: bigPage } : { plugins: [{ id: "last", name: "L", version: "1.2" }] }; } };
+  const installedResult = await readInstalledPlugins({ client: pager });
+  assert.deepEqual(pagePaths, ["/k/v1/plugins.json?limit=100&offset=0", "/k/v1/plugins.json?limit=100&offset=100"]);
+  assert.equal(installedResult.count, 101);
+  assert.deepEqual(installedResult.plugins.at(-1), { id: "last", name: "L", version: "1.2" });
+  assert.equal(installedResult.plugins[3].version, "3");
+  await assert.rejects(
+    readInstalledPlugins({ client: { request: async () => { throw Object.assign(new Error("denied"), { status: 403 }); } } }),
+    /HTTP 403.*administrator/u,
+  );
   console.log("F23-F27 helper tests passed.");
 }

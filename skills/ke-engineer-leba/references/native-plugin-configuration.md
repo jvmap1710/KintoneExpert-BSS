@@ -12,7 +12,7 @@ Tóm tắt cấu hình dựa trên các tutorial chính thức trong bộ tài l
 
 ## Auto Lookup
 
-Plugin chạy lookup tự động trong các luồng được tài liệu nêu như tạo bản ghi bằng Action hoặc nhân bản; không mặc định áp dụng cho mọi cách tạo record. Có tùy chọn đưa login name của người dùng vào lookup, nhưng có thể ghi đè giá trị hiện có và không thành công nếu người dùng không tồn tại ở nguồn. Nguồn: Auto Lookup Plug-in Tutorial, v1.8.0, pp. 10, 12–13, 15. Kiểm thử gợi ý: tạo bằng Action và duplicate; xác nhận giá trị cũ, login không có ở nguồn và quyền truy cập. Chưa kiểm thử runtime.
+Plugin chạy lookup tự động trong các luồng được tài liệu nêu như tạo bản ghi bằng Action hoặc nhân bản; không mặc định áp dụng cho mọi cách tạo record. Có tùy chọn đưa login name của người dùng vào lookup, nhưng có thể ghi đè giá trị hiện có và không thành công nếu người dùng không tồn tại ở nguồn. Nguồn: Auto Lookup Plug-in Tutorial, v1.8.0, pp. 10, 12–13, 15. Kiểm thử gợi ý: tạo bằng Action và duplicate; xác nhận giá trị cũ, login không có ở nguồn và quyền truy cập. Đã kiểm thử runtime (Runs 5–6, v1.7.0): cấu hình qua browser rồi deploy MCP, kiểm tra bằng record giả lập; xem `plugin-installation.md`. Không đặt rule "bắt buộc khi chuyển trạng thái" cho field vốn luôn required (không bao giờ kích hoạt).
 
 ## Re-Lookup
 
@@ -56,7 +56,7 @@ Chọn cột table để nối các giá trị qua các hàng, delimiter và fie
 
 ## Conditional Field Control
 
-Thiết lập rule điều kiện để đổi trạng thái/hiển thị field; dùng nhiều rule có thứ tự kiểm soát rõ ràng. Required không thể áp dụng nếu Field ACL ngăn người dùng xem field. Các output Shown/Hidden/Hidden (revert value) không áp dụng trên list; không coi ẩn bằng plugin là phân quyền. Điều kiện Lookup chỉ được đánh giá sau save. Khi migrate từ Conditional Display, false condition nay là “không làm gì”, không phải đảo ngược trạng thái; cần thêm rule ngược nếu muốn giữ hành vi cũ. Nguồn: Conditional Field Control Plug-in Tutorial, v1.0.0, pp. 18, 21; Conditional Display to Conditional Field Control Migration Guide (không ghi version), pp. 4, 8, 11, 14–15, 17, 20. Kiểm thử gợi ý: quyền xem, list, lookup trước/sau lưu và cả nhánh true/false.
+Thiết lập rule điều kiện để đổi trạng thái/hiển thị field; dùng nhiều rule có thứ tự kiểm soát rõ ràng. Required không thể áp dụng nếu Field ACL ngăn người dùng xem field. Các output Shown/Hidden/Hidden (revert value) không áp dụng trên list; không coi ẩn bằng plugin là phân quyền. Điều kiện Lookup chỉ được đánh giá sau save. Khi migrate từ Conditional Display, false condition nay là “không làm gì”, không phải đảo ngược trạng thái; cần thêm rule ngược nếu muốn giữ hành vi cũ. Nguồn: Conditional Field Control Plug-in Tutorial, v1.0.0, pp. 18, 21; Conditional Display to Conditional Field Control Migration Guide (không ghi version), pp. 4, 8, 11, 14–15, 17, 20. Kiểm thử gợi ý: quyền xem, list, lookup trước/sau lưu và cả nhánh true/false. Đã kiểm thử runtime (Runs 5–6, Conditional Display 1.16.1): cấu hình qua browser rồi deploy MCP, kiểm tra bằng record giả lập; xem quy trình cấu hình trong `plugin-installation.md`.
 
 ## Data Transfer
 

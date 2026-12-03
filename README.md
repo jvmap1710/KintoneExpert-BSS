@@ -314,9 +314,10 @@ Mặc định server nạp được ngay khi chưa có project, dùng session is
 không dùng chung persisted login. Xác nhận project/account/phạm vi trước khi
 thao tác và để user đăng nhập thủ công. Đổi project/account/role phải đóng
 browser context rồi đăng nhập lại, không cần đổi MCP config để tạo project.
-Evidence mặc định staging trong `.tmp/browser-session-*` (Git-ignored); lưu
-hoặc chuyển evidence vào `private/browser-evidence/` của project đã validate
-trước khi dùng cho báo cáo. Không đọc cookies, token hay browser storage.
+Evidence mặc định staging trong `.tmp/browser-output/session-*` (Git-ignored;
+lưu screenshot bằng tên file trần, Playwright chạy với cwd là thư mục này);
+chuyển evidence vào `private/browser-evidence/<run>/` của project đã validate
+trước khi dùng cho báo cáo (chế độ bound lưu thẳng vào thư mục identity). Không đọc cookies, token hay browser storage.
 
 Chỉ khi muốn profile persistent riêng theo project/role, gán đủ hai biến cho
 process Codex/browser MCP rồi khởi động lại server (đây là tùy chọn riêng):

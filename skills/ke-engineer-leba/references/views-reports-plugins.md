@@ -110,11 +110,27 @@ Config: `{ "add": ["<32-letter plugin id>", ...] }` (max 100).
   `POST /k/v1/preview/app/plugins.json` with `{app, ids, revision}` adds only
   the IDs not already on the App. Already-added IDs are skipped (idempotent;
   nothing is written when all are present).
+- `npm --prefix platform/ke-kintone-mcp run plugins:installed` (read-only)
+  lists installed plug-ins as id/name/version, paginated; a 403 means an
+  administrator login is needed. Use it to get IDs; never scrape the Add
+  plug-in page.
 - The REST API cannot remove a plug-in from an App and cannot set plug-in
-  settings. Plug-in configuration and removal are UI steps in the plug-in's
-  settings page / App settings (Playwright, with user approval of the exact
-  step; the user signs in). Record plug-in configuration as UNVERIFIED until
-  checked in the UI and at runtime.
+  settings. Removal and configuration are UI steps (Playwright, with user
+  approval of the exact step; the user signs in). For configuration follow
+  "Configure settings in the browser" in
+  [plugin-installation.md](plugin-installation.md) (what to configure:
+  [native-plugin-configuration.md](native-plugin-configuration.md)). Record
+  configuration as UNVERIFIED until checked at runtime.
+
+### Rule feasibility (design question before configuring)
+
+Before attaching or configuring a plug-in rule that targets fields, read the
+target fields' `required` flag and similar static constraints (uniqueness,
+read-only/calculated, hidden by default, Field ACL) from the App's field
+settings. A rule that conflicts can never fire or can never be satisfied, e.g.
+a "required on transition" rule on a field that is always required. Do not
+configure it silently: raise it to the user as a design question (change the
+field constraint, change the rule, or drop it) and record the decision.
 
 ## Mit checks (Quick Verification)
 

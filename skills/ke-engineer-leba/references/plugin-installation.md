@@ -24,14 +24,22 @@ tools when executing; do not invent names or interpret a disabled tool as an
 upstream gap. An approved official REST or administration-UI path can fill a
 genuine gap. A custom policy restriction must not be bypassed.
 
-This Kit currently has REST staging helpers for customization and Process
-Management, **not a plugin install/stage command**. This reference adds
-knowledge, not an executable installer. Do not claim `plugin:install` exists,
-reuse another operation's authorization, or generate ad-hoc credential headers.
-When authorized to install, use an available approved administration UI via
-Playwright, or implement and verify a narrowly scoped shared REST helper under
-the existing authentication/authorization conventions before using REST. Report
-missing tooling honestly; approval alone does not make the tool available.
+This Kit has guarded helpers for adjacent steps:
+
+- `plugins:installed` (read-only) lists installed plug-ins with id/name/version
+  (`npm --prefix platform/ke-kintone-mcp run plugins:installed`; needs a Kintone
+  administrator login, a 403 is reported clearly). Use it to get plug-in IDs;
+  never scrape the Add plug-in page.
+- `plugins:stage` attaches an already-installed plug-in to an App's pre-live
+  settings (see [views-reports-plugins.md](views-reports-plugins.md)).
+- Tenant installation (Upload File plus `POST /k/v1/plugin.json`, Kintone
+  Administrator) still has **no Kit helper**. Do not claim `plugin:install`
+  exists, reuse another operation's authorization, or generate ad-hoc
+  credential headers. When authorized to install, use an available approved
+  administration UI via Playwright, or implement and verify a narrowly scoped
+  shared REST helper under the existing authentication/authorization
+  conventions first. Report missing tooling honestly; approval alone does not
+  make the tool available.
 
 ## Supported platform operations
 
@@ -40,7 +48,7 @@ missing tooling honestly; approval alone does not make the tool available.
 | Upload selected package | [Upload File](https://kintone.dev/en/docs/kintone/rest-api/files/upload-file/) | Check documented authentication for the chosen path | Temporary fileKey; not installed yet |
 | Install in tenant | [Install Plug-in](https://kintone.dev/en/docs/kintone/rest-api/plugins/add-plugin/), POST `/k/v1/plugin.json` with fileKey | Kintone Administrator; password or session, not API token | Returned plugin ID/version plus read-back |
 | Update installed package | [Update Plug-in](https://kintone.dev/en/docs/kintone/rest-api/plugins/update-plugin/), PUT `/k/v1/plugin.json` with id/fileKey | Kintone Administrator; password or session | Requires explicit update scope and impact review, not an install retry |
-| Add existing plugin to App | [Add Plug-ins](https://kintone.dev/en/docs/kintone/rest-api/apps/settings/add-app-plugins/), POST `/k/v1/preview/app/plugins.json` | App Management; password, API token or session | Read back App plugin list and revision before deployment |
+| Add existing plugin to App | `plugins:stage` (Kit helper) over [Add Plug-ins](https://kintone.dev/en/docs/kintone/rest-api/apps/settings/add-app-plugins/), POST `/k/v1/preview/app/plugins.json` | App Management; password, API token or session | Read back App plugin list and revision before deployment |
 | Configure behavior | Plugin's documented settings UI | Authorized App administrator and required plugin prerequisites | Reopen settings and compare field mapping/rules |
 | Publish and verify | Approved App deployment, status polling, browser tests | Existing Kit deploy/test gates | Deploy SUCCESS and actual scoped runtime evidence |
 
@@ -142,3 +150,31 @@ and [Get Plug-in Apps](https://kintone.dev/en/docs/kintone/rest-api/plugins/get-
 as read-back/impact candidates after checking their current permissions and
 active channel availability. An unavailable inventory is a stated limitation,
 not permission to overwrite or update an unknown shared installation.
+
+## Configure settings in the browser
+
+Neither MCP nor REST can set plug-in settings (`Set Config` is a page-level JS
+API; config keys are plug-in specific). This is a real gap, so configuration is
+a UI step through Playwright after the user approves the exact settings. What
+to configure per plug-in comes from
+[native-plugin-configuration.md](native-plugin-configuration.md); the plug-in
+must already be on the App (`plugins:stage`). Check the target fields' static
+constraints first (see "Rule feasibility" in
+[views-reports-plugins.md](views-reports-plugins.md)).
+
+1. Screenshot (and snapshot) the plug-in's current settings page before any
+   change; save under the evidence rules in
+   [browser-evidence.md](../../ke-router/references/browser-evidence.md).
+2. Use the accessibility snapshot first. Only when a control is missing from
+   the snapshot (custom-rendered dropdowns are common), fall back to CSS/text
+   selectors, and record that you did.
+3. After each selection, re-read the control and verify the chosen value
+   before pressing Save. Do not batch several unverified selections.
+4. Save and expect the plug-in's saved confirmation; if absent, treat the
+   settings as not saved and re-open to check.
+5. Saved plug-in settings land in the pre-live App. The normal MCP deploy
+   applies them; the UI "Update App" button is not needed. Run the separate
+   deploy approval as usual.
+6. Runtime check in the browser on the live App with a synthetic record, both
+   the true and false branch of each rule. Until then, mark the configuration
+   UNVERIFIED.

@@ -23,7 +23,7 @@
 
 | Design area | Required decision | Owner / status |
 | --- | --- | --- |
-| Master data | Source app/system, lookup key, refresh and exception ownership |  |
+| Master data | Source app/system, lookup key, refresh and exception ownership; lookup filter limits only the picker (API/import/JS/plug-in writes bypass it): decision on server-side enforcement |  |
 | Access | Role, least-privilege app/record/field permissions, audit need |  |
 | Workflow | Complete statuses, transitions, assignee rules, conditions, notifications |  |
 | Integration | Direction, endpoint, official auth owner, mapping, retry/error handling |  |

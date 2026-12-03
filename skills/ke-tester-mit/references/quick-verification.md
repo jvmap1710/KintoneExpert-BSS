@@ -27,6 +27,10 @@ Mít then:
    helpers (no authorization, GET only): `npm --prefix platform/ke-kintone-mcp run
    <views:read|reports:read|plugins:read> -- --app <APP_ID>` (live; add `--preview`
    for staged, undeployed settings) and compare names, types, indexes and IDs.
+   Plug-in rule checklist: confirm each rule's target fields can actually
+   trigger it (e.g. `required` flag or other static constraint on the target
+   field does not make the rule a no-op); if unsure, report a design question
+   to LeBa/LauDe instead of passing it.
 3. Do not create records or mutate workflow merely for quick verification.
    Use a record only when the task's existing authorized synthetic-data scope
    already permits it. Otherwise mark that check `BLOCKED` or defer it to the

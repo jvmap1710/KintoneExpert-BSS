@@ -70,4 +70,5 @@ them with this channel in the inventory instead of `UNRESOLVED`:
 | Reports (graphs) | Kit REST helper | `reports:stage` / `reports.stage` | `views-reports-plugins.md` |
 | Add App plug-ins | Kit REST helper | `plugins:stage` / `app-plugins.stage` | `views-reports-plugins.md` |
 | Read views / reports / App plug-ins (IDs, order) | Kit REST helper, read-only, no authorization | `views:read`, `reports:read`, `plugins:read` (`--preview` for pre-live) | `views-reports-plugins.md` |
+| Plug-in needed for a requirement | `plugins:installed` check, then `plugins:stage` + browser configuration; if not installed, the approved-plan download/install flow (ask the user for form details and consent) | `plugins:installed`, `plugins:stage` | `plugin-installation.md`, `native-plugin-configuration.md` |
 | Plug-in settings, plug-in removal | Plug-in settings UI via Playwright, user-approved | none (REST cannot do it) | `views-reports-plugins.md` |

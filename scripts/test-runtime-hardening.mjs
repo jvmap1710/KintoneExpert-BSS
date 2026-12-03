@@ -253,7 +253,7 @@ try {
   const isolated = await resolveIsolatedBrowserPaths({ repositoryRoot: testRoot });
   const isolatedSecond = await resolveIsolatedBrowserPaths({ repositoryRoot: testRoot });
   assert.notEqual(isolated.evidenceDirectory, isolatedSecond.evidenceDirectory);
-  assert.equal(path.dirname(isolated.evidenceDirectory), await realpath(path.join(testRoot, ".tmp")));
+  assert.equal(path.dirname(isolated.evidenceDirectory), await realpath(path.join(testRoot, ".tmp", "browser-output")));
   assert(buildPlaywrightArgs(isolated).includes("--isolated"));
   assert(!buildPlaywrightArgs(isolated).includes("--user-data-dir"));
   assert.deepEqual(browserProcessEnv({ PATH: "fixture-path", PLAYWRIGHT_MCP_STORAGE_STATE: "secret", PLAYWRIGHT_MCP_CDP_ENDPOINT: "foreign", playwright_mcp_user_data_dir: "other-profile" }), { PATH: "fixture-path" });

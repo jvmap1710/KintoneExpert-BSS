@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
+import { listInstalledPlugins } from "./read-app-settings.mjs";
 
 /**
  * Guarded staging logic for App views, reports (graphs) and App plug-ins.
@@ -733,16 +734,6 @@ export function assertPluginsMutation({ limits, body }) {
   }
   if (!body.ids.every((id) => limits.pluginIds.includes(id))) {
     throw new Error("Plug-in update would add a plug-in outside the authorized plug-in IDs.");
-  }
-}
-
-async function listInstalledPlugins(client) {
-  const installed = [];
-  for (let offset = 0; ; offset += 100) {
-    const page = await client.request(`/k/v1/plugins.json?limit=100&offset=${offset}`);
-    const plugins = page.plugins ?? [];
-    installed.push(...plugins);
-    if (plugins.length < 100) return installed;
   }
 }
 

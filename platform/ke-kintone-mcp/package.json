@@ -14,6 +14,7 @@
     "views:read": "node scripts/read-app-settings.mjs views",
     "reports:read": "node scripts/read-app-settings.mjs reports",
     "plugins:read": "node scripts/read-app-settings.mjs plugins",
+    "plugins:installed": "node scripts/read-app-settings.mjs installed-plugins",
     "authorize:write": "node scripts/create-write-authorization.mjs",
     "test:runtime": "node scripts/test-runtime-helpers.mjs && node ../../scripts/test-runtime-hardening.mjs",
     "test:connection": "node scripts/test-connection.mjs",

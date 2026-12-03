@@ -42,14 +42,24 @@ For a user-approved REST path:
 
 1. Read the current pre-live customization settings with the preview endpoint
    and preserve existing JavaScript/CSS entries and their order.
-2. Use the Kit's shared staging command rather than generating a new
-   authentication/uploader script:
+2. Use the Kit's shared staging commands rather than generating a new
+   authentication/uploader script. It is two commands, from the repository
+   root, after the user approved this exact file/App/environment:
 
-   `npm --prefix platform/ke-kintone-mcp run customization:stage -- --app
-   <APP_ID> --file <JS_PATH> --target desktop`
+   `npm --prefix platform/ke-kintone-mcp run authorize:write -- --operation
+   app-customization.stage --project <SLUG> --environment <ENV> --app <APP_ID>
+   --file <JS_PATH> [--target desktop|mobile] [--replace-existing]
+   [--guest-space <ID>] --approval-reference "<date + short quote>"`
 
-   Add `--replace-existing` only when replacement of the same named file was
-   explicitly approved.
+   `npm --prefix platform/ke-kintone-mcp run customization:stage -- --project
+   <SLUG> --environment <ENV> --app <APP_ID> --file <JS_PATH> --target desktop
+   --authorization <approval-file.json> [--replace-existing]`
+
+   `--file` is relative to the project (resolved under `projects/<SLUG>/`);
+   the authorization binds file name, SHA-256, target and replacement mode, so
+   the stage command must use the same values (editing the file needs a new
+   record). Add `--replace-existing` only when replacement of the same named
+   file was explicitly approved.
 3. The command must use password authentication through the shared REST
    helper, upload one file, attach it with the latest baseline revision, and
    read the preview settings back.

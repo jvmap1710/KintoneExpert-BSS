@@ -30,3 +30,37 @@ export async function readAppSettings({ client, kind, appId, guestSpaceId = null
     [spec.key]: items,
   };
 }
+
+// Installed plug-ins (tenant level): GET /k/v1/plugins.json, paginated. Usually needs a Kintone administrator.
+export async function listInstalledPlugins(client) {
+  const installed = [];
+  for (let offset = 0; ; offset += 100) {
+    const page = await client.request(`/k/v1/plugins.json?limit=100&offset=${offset}`);
+    const plugins = page.plugins ?? [];
+    installed.push(...plugins);
+    if (plugins.length < 100) return installed;
+  }
+}
+
+export async function readInstalledPlugins({ client }) {
+  let plugins;
+  try {
+    plugins = await listInstalledPlugins(client);
+  } catch (error) {
+    if (error?.status === 403) {
+      throw new Error(
+        "Listing installed plug-ins (GET /k/v1/plugins.json) was denied with HTTP 403: it needs a Kintone " +
+          "administrator login. Use an administrator account or ask an administrator for the plug-in IDs " +
+          "(System Administration > Plug-ins). Do not scrape the Add plug-in page. No write was made.",
+      );
+    }
+    throw error;
+  }
+  const items = plugins.map((plugin) => ({
+    id: plugin.id,
+    name: plugin.name ?? null,
+    version: plugin.version === undefined ? null : String(plugin.version),
+    ...(plugin.isMarketPlace === undefined ? {} : { isMarketPlace: plugin.isMarketPlace }),
+  }));
+  return { source: "tenant", count: items.length, plugins: items };
+}

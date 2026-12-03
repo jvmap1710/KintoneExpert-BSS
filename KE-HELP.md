@@ -87,8 +87,10 @@ preview cùng `--dry-run`). `--force` không tự cho phép đổi policy này.
 Playwright mặc định dùng isolated session, nạp được khi chưa có project và
 không chia sẻ persisted login. Xác nhận project/account trước khi dùng browser;
 đóng context và đăng nhập thủ công lại khi đổi project/account/role. Evidence
-staging trong `.tmp/browser-session-*` phải được đưa về private evidence của
-project đã validate trước khi báo cáo. Profile persistent project/role là
+staging trong `.tmp/browser-output/session-*` (lưu screenshot bằng tên file trần,
+không dùng đường dẫn tuyệt đối) phải được chuyển về
+`private/browser-evidence/<run>/` của project đã validate trước khi báo cáo;
+ở chế độ bound thì lưu thẳng vào thư mục evidence của identity. Profile persistent project/role là
 tùy chọn với đủ `KE_PROJECT_SLUG` + `KE_BROWSER_IDENTITY`; thiếu/sai binding
 sẽ bị chặn, không âm thầm dùng profile khác.
 

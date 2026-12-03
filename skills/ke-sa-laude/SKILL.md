@@ -32,7 +32,9 @@ under `../ke-router/references/browser-evidence.md`.
 2. Read `references/solution-blueprint.md` and identify app boundaries,
    record ownership, and system-of-records.
 3. Define fields, stable field codes, relationships, lookup sources, and
-   reference/master data.
+   reference/master data. A lookup filter only limits the picker, not data
+   integrity: API/import writes, JavaScript and plug-in rules can bypass it.
+   Ask whether server-side enforcement is needed and record the decision.
 4. Define roles, least-privilege permissions, audit needs, retention, and
    reporting/views.
 5. Identify integrations, identity dependencies, failure handling, and data

@@ -33,6 +33,12 @@ these clearly marked synthetic records only in the named Demo/PoC or test App.
 It does not authorize settings changes, production test data, or deletion. Ask
 for explicit confirmation before testing in a production App.
 
+## Unexercised documented flows
+
+The test report must list documented Kit flows that were not exercised (with
+the reason, e.g. not approved, out of scope, blocked), separately from real
+capability gaps. Do not call a documented flow "missing" because it was not run.
+
 ## Evidence levels
 
 Keep these levels separate:

@@ -83,3 +83,30 @@ Wait for an explicit request/acceptance; silence or general release approval
 is not consent. Keep the released App usable with no sample data, report
 whether records were not requested, declined, or created under approval, and
 do not claim an unrun smoke test passed.
+
+## Troubleshooting MCP `400 CB_VA01` without field detail
+
+`CB_VA01` (validation error) sometimes comes back with no per-field message.
+Common causes, check these first:
+
+- the `properties` object key is not equal to the field's `code`;
+- select/radio/checkbox option keys not equal to the option `label`, or
+  duplicate/missing `index`;
+- lookup or related-records mapping: wrong `fieldMappings` types (the mapped
+  source and target fields must have compatible types), a `relatedApp` that is
+  missing/unreachable, or a lookup key that is not a unique/supported type;
+- add-records: a required field missing or empty, or a value of the wrong
+  shape for the field type.
+
+Isolation approach: do not resend the whole definition. Add fields one at a
+time (or the smallest failing group), read the form back after each success,
+and bisect until the failing field is found; fix that one field and then add
+the rest. Report the failing field and cause rather than retrying blindly.
+
+## Lookup filters do not enforce data integrity
+
+A lookup's filter only limits what the picker shows. API/import writes can
+bypass it, and so can JavaScript or plug-in rules. During design ask whether
+server-side enforcement (e.g. validation on import, restricted API token
+permissions, a process-level check) is needed, and record the decision.
+See LauDe's data-model guidance in `ke-sa-laude`.

@@ -260,7 +260,10 @@ project-scoped JSON definition and keep deployment as a separate approval.
 
 For views, reports (graphs) and adding App plug-ins (an MCP capability gap), use
 the guarded `views:stage`, `reports:stage` and `plugins:stage` commands per
-`references/views-reports-plugins.md`; never an ad-hoc REST script.
+`references/views-reports-plugins.md`; never an ad-hoc REST script. Before reporting a capability, recipe or doc as
+missing, check `references/capability-inventory.md` and search the KE references. Plug-in
+settings (a gap) go through the browser procedure in
+`references/plugin-installation.md` and `references/native-plugin-configuration.md`.
 
 MCP and an approved official REST path can be orchestrated in one build. Pick
 the supported channel per operation, not once for the entire session. A common

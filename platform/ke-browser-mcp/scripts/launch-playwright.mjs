@@ -150,7 +150,11 @@ export async function resolveIsolatedBrowserPaths({ repositoryRoot: root = repos
   const temporaryRoot = path.join(canonicalRoot, ".tmp");
   await mkdir(temporaryRoot, { recursive: true });
   await requireCanonicalDirectory(temporaryRoot, "Browser temporary root");
-  const evidenceDirectory = await mkdtemp(path.join(temporaryRoot, "browser-session-"));
+  // Kit-ignored staging root: .tmp/browser-output/session-*
+  const outputRoot = path.join(temporaryRoot, "browser-output");
+  await mkdir(outputRoot, { recursive: true });
+  await requireCanonicalDirectory(outputRoot, "Browser output root");
+  const evidenceDirectory = await mkdtemp(path.join(outputRoot, "session-"));
   await requireCanonicalDirectory(evidenceDirectory, "Isolated browser evidence");
   return { evidenceDirectory };
 }
@@ -177,7 +181,10 @@ async function main() {
     "cli.js",
   );
   const child = spawn(process.execPath, [cliPath, ...buildPlaywrightArgs(paths)], {
-    cwd: repositoryRoot,
+    // Playwright MCP resolves client-supplied bare filenames (e.g. a screenshot
+    // `filename`) against its cwd, not --output-dir. Run it inside the validated
+    // evidence directory so nothing lands in the Kit root.
+    cwd: paths.evidenceDirectory,
     env: browserProcessEnv(),
     stdio: "inherit",
   });
