@@ -11,6 +11,7 @@ missing; list those gaps rather than guessing creation/reuse decisions.
 | --- | --- |
 | Objective / acceptance | Requirement and acceptance IDs |
 | Environment / App | Tenant label, App ID, exact safe URL |
+| Classification | `test` / `production` / `unknown` (treated as production), evidence, user confirmation date; see `AGENTS.md` "Environment safety" |
 | Baseline | Live revision and inspected settings |
 | Approved scope | Fields, layout, views, workflow, permissions, customization |
 | Execution channel | MCP or approved official REST/UI per operation |
@@ -93,7 +94,7 @@ after release/icon verification, offer once and wait unless already requested.
 | Preflight | MCP/runtime/config checks |  |
 | Read-back | Staged settings match approved scope |  |
 | Safety | No unintended deletion; complete workflow payload where applicable |  |
-| Deploy approval | Approver and approval reference |  |
+| Deploy approval | Target classification, approver and approval reference; production/unknown names production, exact App/operation/data scope |  |
 | Deployment | Revision and final `SUCCESS` state |  |
 | App link | Output of the safe `app:url` command |  |
 | Runtime | Playwright evidence ID or explicit `BLOCKED` reason |  |

@@ -3,7 +3,7 @@ import {
   toUpdateSettings,
   verifyStagedFile,
 } from "./lib/customization-verification.mjs";
-import { buildKintoneAuthHeaders } from "./lib/kintone-rest.mjs";
+import { buildKintoneAuthHeaders, resolveTenantRole } from "./lib/kintone-rest.mjs";
 import {
   findRemovedWorkflowItems,
   validateFieldEntityCodes,
@@ -174,5 +174,12 @@ assert.throws(
     }),
   /unknown from\/to state/u,
 );
+
+assert.deepEqual(resolveTenantRole({}), { role: "unknown", valid: true });
+assert.deepEqual(resolveTenantRole({ KINTONE_TENANT_ROLE: "  " }), { role: "unknown", valid: true });
+for (const role of ["test", "production", "mixed"]) {
+  assert.deepEqual(resolveTenantRole({ KINTONE_TENANT_ROLE: role.toUpperCase() }), { role, valid: true });
+}
+assert.deepEqual(resolveTenantRole({ KINTONE_TENANT_ROLE: "staging" }), { role: "unknown", valid: false });
 
 console.log("Kintone REST runtime helper tests passed.");

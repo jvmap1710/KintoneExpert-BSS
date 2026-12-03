@@ -37,6 +37,25 @@ Follow `skills/ke-router/references/language-preferences.md`.
 Never place credentials, API tokens, passwords, downloaded attachments, or
 personal Kintone data in tracked files or terminal output.
 
+## Environment safety
+
+- Classify every write, deploy, or test-data target App/Space as `test` or
+  `production` in the project's "Environment targets" table, with evidence and
+  user confirmation. A Space named Dev does not prove isolation or environment.
+  Unknown is treated as production. Ask for classification once per target,
+  together with other missing build facts; an App created by KE inside a
+  Space confirmed `test` is recorded as `test` without asking again.
+- `KINTONE_TENANT_ROLE` is only a hint; `production`, `mixed`, or unset never
+  makes an App `test`.
+- Synthetic records, smoke tests, samples, test workflow actions, and cleanup
+  are allowed only on targets confirmed `test`. Smoke tests never run on production.
+- A write or deployment to a `production`/unknown target needs explicit approval
+  naming production and the exact App, operation, and data scope, a fresh read
+  of current settings before staging, and read-back after; releases follow
+  `skills/ke-engineer-leba/references/migration-and-release.md`. Never copy
+  production data into test targets without explicit approval.
+- Report the classification in every change summary and deployment approval request.
+
 ## Project context and delivery gates
 
 For persistent analysis, Demo/PoC, assessment, or Real Project work, confirm the

@@ -79,11 +79,14 @@ only to diagnose a failure Playwright reproduced. Follow
 
 ## Boundaries
 
+Run tests and create synthetic data only on targets classified `test` per
+"Environment safety" in `AGENTS.md`; unknown means production, so stop and ask.
+
 Do not create/update records, change workflow, or alter settings without a
 specific user-approved test or fix scope. An approved full smoke run authorizes
 only the bounded synthetic records and workflow actions described in
 `references/smoke-test-evidence.md`; a targeted test authorizes only its stated
-actions and data. Neither authorizes production test data, settings changes,
+actions and data. Neither authorizes production or unclassified test data, settings changes,
 scope expansion, or cleanup deletion. For the mandatory LeBa Quick
 Verification, return `FAIL` to LeBa for a fix and repeat verification as that
 authorized task requires. For an independent Mít request, report defects and

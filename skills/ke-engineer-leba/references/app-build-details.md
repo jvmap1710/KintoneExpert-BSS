@@ -60,6 +60,9 @@ cannot set it, report icon selection `BLOCKED`, not complete, and offer a
 supported path without bypassing policy. Verify the released icon using
 settings evidence and Playwright when the claim depends on its appearance.
 
+Sample records may only go to targets classified `test` (see "Environment
+safety" in `AGENTS.md`); unknown is production.
+
 Never create sample/demo/seed records merely because the user requested a
 build, Demo/PoC, icon selection, or release. Create records only on an explicit
 request or acceptance of a concrete sample-data proposal, with the named

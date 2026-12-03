@@ -169,7 +169,9 @@ filters. Follow `references/capability-inventory.md` (all rules apply).
    technical question, do not create project state.
 3. For tenant changes, verify the approved build scope and any material G5
    readiness conditions, then inspect the target app and current settings.
-4. Build in the test environment and make small, reviewable settings changes.
+4. Build in a target classified `test` and make small, reviewable settings
+   changes. Classification, production approval, and reporting rules are in
+   "Environment safety" in `AGENTS.md`; unknown targets are production.
 5. Read settings back, summarize app ID and pending changes, then obtain the
    required confirmation before deployment.
 6. Poll deployment until `SUCCESS`. Never print or commit credentials,

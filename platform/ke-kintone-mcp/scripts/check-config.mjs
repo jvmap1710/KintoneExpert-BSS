@@ -4,6 +4,8 @@ import {
   assertSecureTls,
   loadEffectiveConfig,
   reportConfigConflicts,
+  resolveTenantRole,
+  TENANT_ROLES,
   validateKintoneBaseUrl,
 } from "./lib/kintone-rest.mjs";
 
@@ -57,6 +59,17 @@ if (hasBasicUsername !== hasBasicPassword) {
   process.exit(1);
 }
 
+const tenantRole = resolveTenantRole(values);
+if (!tenantRole.valid) {
+  console.error(
+    `KINTONE_TENANT_ROLE in ${envPath} must be one of: ${TENANT_ROLES.join(", ")} (or unset). The value is not printed.`,
+  );
+  process.exit(1);
+}
+
 console.log(
   `Configuration looks valid (${baseUrl.origin}; ${hasPassword ? "username/password" : "API token"} auth). No connection test was run.`,
+);
+console.log(
+  `Tenant role: ${tenantRole.role} (per-App classification required for writes)`,
 );

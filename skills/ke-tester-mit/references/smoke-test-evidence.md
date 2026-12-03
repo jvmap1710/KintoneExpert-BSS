@@ -7,7 +7,9 @@ configuration inspection is not a smoke test.
 
 For a requested smoke test in a named Demo/PoC or test App:
 
-1. Confirm App ID, live revision, critical path, synthetic-data boundary, and
+1. Confirm the App is classified `test` in the project Environment targets
+   table (`AGENTS.md` "Environment safety"; unknown is production, never
+   smoke-test it), App ID, live revision, critical path, synthetic-data boundary, and
    available execution channels.
 2. Define 5–10 cases covering the happy path, visible validation failure,
    important boundaries, lookup/calculation, workflow approval and rejection,

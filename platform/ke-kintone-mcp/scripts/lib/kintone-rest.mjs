@@ -15,7 +15,9 @@ const CONFIG_KEYS = [
   "KINTONE_BASIC_AUTH_USERNAME",
   "KINTONE_BASIC_AUTH_PASSWORD",
   "NODE_TLS_REJECT_UNAUTHORIZED",
+  "KINTONE_TENANT_ROLE",
 ];
+export const TENANT_ROLES = Object.freeze(["test", "production", "mixed"]);
 const KNOWN_ENVIRONMENTS = new Set([
   "development",
   "test",
@@ -60,6 +62,13 @@ export async function loadEffectiveConfig({
     conflictingKeys,
     filePresent,
   };
+}
+
+export function resolveTenantRole(values = {}) {
+  const raw = String(values.KINTONE_TENANT_ROLE ?? "").trim().toLowerCase();
+  if (!raw) return { role: "unknown", valid: true };
+  if (TENANT_ROLES.includes(raw)) return { role: raw, valid: true };
+  return { role: "unknown", valid: false };
 }
 
 export function reportConfigConflicts(config, write = console.error) {

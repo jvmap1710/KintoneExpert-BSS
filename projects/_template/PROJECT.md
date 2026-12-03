@@ -21,6 +21,15 @@
 | Active owner | KE Router |
 | Environment | Analysis / Test |
 
+## Environment targets
+
+Classify every Space/App used for writes, deployment, or test data. Unknown is
+treated as production. A name alone (for example "Dev") is not evidence.
+
+| Target (Space/App name) | Space ID | App ID | Classification (`test` / `production` / `unknown`) | Evidence | Confirmed by user (date) |
+| --- | --- | --- | --- | --- | --- |
+| None registered yet | — | — | unknown | — | — |
+
 ## Baseline status
 
 | Baseline | Status | Version / artifact | Confirmed by / date |
