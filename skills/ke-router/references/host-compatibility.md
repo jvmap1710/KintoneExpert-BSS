@@ -12,7 +12,7 @@ host-neutral; this table maps the host-specific mechanics.
 | Write approval | `default_tools_approval_mode = "writes"` | Per-tool permission prompts |
 | User tool restrictions | `enabled_tools` / `disabled_tools` | Permission deny rules / disabled MCP servers |
 | Shared state | `.codex/ke-*` | `.codex/ke-*` (same directory, used by both hosts) |
-| Live eval | `codex exec` (today) | Not yet available |
+| Live eval | `node scripts/eval-agent-live.mjs --confirm-live` (`codex exec`) | `node scripts/eval-agent-live.mjs --host claude --confirm-live` |
 
 ## Rules that apply on both hosts
 

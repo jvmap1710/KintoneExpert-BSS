@@ -37,14 +37,14 @@ async function filesBelow(root, relative = "") {
   return files;
 }
 
-async function makePayload({ omitNotesTemplate = false, failMigrationLate = false } = {}) {
+async function makePayload({ omitNotesTemplate = false, failMigrationLate = false, chromeArg = "x.js" } = {}) {
   const payload = [
     ["AGENTS.md", "# KE instructions\n"],
     ["CLAUDE.md", "@AGENTS.md\n"],
     [".mcp.json", JSON.stringify({ mcpServers: {
       kintone: { command: "node", args: ["platform/ke-kintone-mcp/scripts/start-mcp.mjs"] },
       playwright: { command: "node", args: ["platform/ke-browser-mcp/scripts/launch-playwright.mjs"] },
-      "chrome-devtools": { command: "node", args: ["x.js"] },
+      "chrome-devtools": { command: "node", args: [chromeArg] },
     } }, null, 2) + "\n"],
     ["KE-HELP.md", "KE help payload\n"],
     ["gitignore.template", "# KE ignore rules\n"],
@@ -619,6 +619,129 @@ try {
     process.exitCode = 1;
     console.error(`KNOWN FAIL: Markdown-only legacy route/phase/owner preservation: ${error.message}`);
   }
+
+  // --- Claude Code layout: .mcp.json merge and CLAUDE.md managed block ---
+  const mcpArgs = (target, ...extra) => ["--yes", "--skip-deps", ...extra, "--directory", target];
+  const readJson = async (target, relative) => JSON.parse(await readFile(path.join(target, relative), "utf8"));
+  const sha = (value) => createHash("sha256").update(value).digest("hex");
+  const keServers = JSON.parse(Buffer.from(
+    (await makePayload()).find((record) => record.path === ".mcp.json").content, "base64",
+  ).toString("utf8")).mcpServers;
+
+  const freshMcp = path.join(tempRoot, "mcp-fresh");
+  const freshInstall = await runInstaller(normal.installer, ["install", ...mcpArgs(freshMcp)]);
+  assert.equal(freshInstall.code, 0, freshInstall.stderr);
+  assert.deepEqual((await readJson(freshMcp, ".mcp.json")).mcpServers, keServers);
+  const freshClaude = await readFile(path.join(freshMcp, "CLAUDE.md"), "utf8");
+  assert.match(freshClaude, /# >>> KE KIT: CLAUDE INSTRUCTIONS >>>\n@AGENTS\.md\n# <<< KE KIT: CLAUDE INSTRUCTIONS <<</u);
+  checks += 1;
+  console.log("PASS: fresh install writes .mcp.json and CLAUDE.md managed block");
+
+  const freshManifest = await readJson(freshMcp, ".codex/ke-kit-manifest.json");
+  assert.deepEqual(Object.keys(freshManifest.mcpEntryHashes).sort(), ["chrome-devtools", "kintone", "playwright"]);
+  for (const hash of Object.values(freshManifest.mcpEntryHashes)) assert.match(hash, /^[0-9a-f]{64}$/u);
+  assert.match(freshManifest.fileHashes[".mcp.json"], /^[0-9a-f]{64}$/u);
+  assert.ok(freshManifest.files.includes(".mcp.json") && freshManifest.files.includes("CLAUDE.md"));
+  checks += 1;
+  console.log("PASS: manifest records mcpEntryHashes and .mcp.json fileHash");
+
+  const preserveMcp = path.join(tempRoot, "mcp-preserve");
+  await mkdir(preserveMcp, { recursive: true });
+  await writeFile(path.join(preserveMcp, ".mcp.json"), `${JSON.stringify({
+    topLevelKey: { keep: true },
+    mcpServers: { userServer: { command: "uvx", args: ["user-tool"] } },
+  }, null, 2)}\n`, "utf8");
+  await writeFile(path.join(preserveMcp, "CLAUDE.md"), "# My own Claude notes\nkeep this text\n", "utf8");
+  const preserveInstall = await runInstaller(normal.installer, ["install", ...mcpArgs(preserveMcp)]);
+  assert.equal(preserveInstall.code, 0, preserveInstall.stderr);
+  const preserveUpgrade = await runInstaller(normal.installer, ["upgrade", ...mcpArgs(preserveMcp)]);
+  assert.equal(preserveUpgrade.code, 0, preserveUpgrade.stderr);
+  const preserved = await readJson(preserveMcp, ".mcp.json");
+  assert.deepEqual(preserved.topLevelKey, { keep: true });
+  assert.deepEqual(preserved.mcpServers.userServer, { command: "uvx", args: ["user-tool"] });
+  assert.deepEqual(preserved.mcpServers.kintone, keServers.kintone);
+  const preservedClaude = await readFile(path.join(preserveMcp, "CLAUDE.md"), "utf8");
+  assert.ok(preservedClaude.startsWith("# My own Claude notes\nkeep this text\n"));
+  assert.match(preservedClaude, /# >>> KE KIT: CLAUDE INSTRUCTIONS >>>/u);
+  assert.equal(preservedClaude.match(/# >>> KE KIT: CLAUDE INSTRUCTIONS >>>/gu).length, 1);
+  checks += 1;
+  console.log("PASS: install/upgrade preserves user MCP server, top-level key, and CLAUDE.md text");
+
+  const collisionMcp = path.join(tempRoot, "mcp-collision");
+  await mkdir(collisionMcp, { recursive: true });
+  const userKintone = `${JSON.stringify({
+    mcpServers: { kintone: { command: "python", args: ["my-own-kintone.py"] } },
+  }, null, 2)}\n`;
+  await writeFile(path.join(collisionMcp, ".mcp.json"), userKintone, "utf8");
+  const collision = await runInstaller(normal.installer, ["install", ...mcpArgs(collisionMcp)]);
+  assert.notEqual(collision.code, 0);
+  assert.match(collision.stderr, /kintone/u);
+  assert.equal(await readFile(path.join(collisionMcp, ".mcp.json"), "utf8"), userKintone);
+  assert.equal(await exists(path.join(collisionMcp, "AGENTS.md")), false, "collision must not write other payload files");
+  const collisionForced = await runInstaller(normal.installer, ["install", ...mcpArgs(collisionMcp, "--force")]);
+  assert.equal(collisionForced.code, 0, collisionForced.stderr);
+  assert.deepEqual((await readJson(collisionMcp, ".mcp.json")).mcpServers.kintone, keServers.kintone);
+  checks += 1;
+  console.log("PASS: user-modified kintone entry fails closed byte-identical; --force replaces it");
+
+  for (const [name, text] of [
+    ["mcp-invalid-json", '{ "mcpServers": { '],
+    ["mcp-servers-array", '{"mcpServers": []}\n'],
+    ["mcp-servers-string", '{"mcpServers": "nope"}\n'],
+  ]) {
+    const target = path.join(tempRoot, name);
+    await mkdir(target, { recursive: true });
+    await writeFile(path.join(target, ".mcp.json"), text, "utf8");
+    for (const extra of [[], ["--force"]]) {
+      const result = await runInstaller(normal.installer, ["install", ...mcpArgs(target, ...extra)]);
+      assert.notEqual(result.code, 0, `${name} ${extra.join(" ")} must fail`);
+      assert.equal(await readFile(path.join(target, ".mcp.json"), "utf8"), text);
+      assert.equal(await exists(path.join(target, "AGENTS.md")), false);
+    }
+    checks += 1;
+  }
+  console.log("PASS: invalid .mcp.json and non-object mcpServers fail, even with --force, file unchanged");
+
+  const hashUpgrade = await buildInstaller("mcp-new-chrome-arg", { chromeArg: "y.js" });
+  const hashTarget = path.join(tempRoot, "mcp-hash-upgrade");
+  const hashInstall = await runInstaller(normal.installer, ["install", ...mcpArgs(hashTarget)]);
+  assert.equal(hashInstall.code, 0, hashInstall.stderr);
+  const hashUpgradeResult = await runInstaller(hashUpgrade.installer, ["upgrade", ...mcpArgs(hashTarget)]);
+  assert.equal(hashUpgradeResult.code, 0, hashUpgradeResult.stderr);
+  assert.deepEqual((await readJson(hashTarget, ".mcp.json")).mcpServers["chrome-devtools"].args, ["y.js"]);
+  const hashManifest = await readJson(hashTarget, ".codex/ke-kit-manifest.json");
+  assert.notEqual(hashManifest.mcpEntryHashes["chrome-devtools"], freshManifest.mcpEntryHashes["chrome-devtools"]);
+  // A hand-edited entry that matches neither old nor new KE value must still conflict.
+  const editedMcp = await readJson(hashTarget, ".mcp.json");
+  editedMcp.mcpServers["chrome-devtools"] = { command: "node", args: ["custom.js"] };
+  const editedText = `${JSON.stringify(editedMcp, null, 2)}\n`;
+  await writeFile(path.join(hashTarget, ".mcp.json"), editedText, "utf8");
+  const hashPayloadNext = await buildInstaller("mcp-newer-chrome-arg", { chromeArg: "z.js" });
+  const editedUpgrade = await runInstaller(hashPayloadNext.installer, ["upgrade", ...mcpArgs(hashTarget)]);
+  assert.notEqual(editedUpgrade.code, 0);
+  assert.equal(await readFile(path.join(hashTarget, ".mcp.json"), "utf8"), editedText);
+  checks += 1;
+  console.log("PASS: upgrade updates entries matching the previous KE hash without conflict; edited entries still conflict");
+
+  const rollbackMcp = path.join(tempRoot, "mcp-rollback");
+  await mkdir(rollbackMcp, { recursive: true });
+  const rollbackMcpText = `${JSON.stringify({ mcpServers: { userServer: { command: "x" } } }, null, 2)}\n`;
+  const rollbackClaudeText = "# user notes only\n";
+  await writeFile(path.join(rollbackMcp, ".mcp.json"), rollbackMcpText, "utf8");
+  await writeFile(path.join(rollbackMcp, "CLAUDE.md"), rollbackClaudeText, "utf8");
+  await writeLegacyProject(rollbackMcp);
+  await writeFixtureManifest(rollbackMcp, lateFailure.payload);
+  const rollbackFail = await runInstaller(lateFailure.installer, ["upgrade", ...mcpArgs(rollbackMcp)], {
+    ...process.env,
+    KE_TEST_FAIL_MIGRATION: "1",
+  });
+  assert.notEqual(rollbackFail.code, 0);
+  assert.match(rollbackFail.stderr, /Injected late migration failure/u);
+  assert.equal(await readFile(path.join(rollbackMcp, ".mcp.json"), "utf8"), rollbackMcpText);
+  assert.equal(await readFile(path.join(rollbackMcp, "CLAUDE.md"), "utf8"), rollbackClaudeText);
+  await assertNoTransactionJournal(rollbackMcp);
+  checks += 1;
+  console.log("PASS: injected late failure rolls back .mcp.json and CLAUDE.md");
 
   console.log(`Installer hardening tests: ${checks} checks passed (isolated temp installers; no shared dist).`);
 } finally {

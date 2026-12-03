@@ -191,6 +191,23 @@ try {
   assert(!skills.includes("ke-engineer-binh"));
   record("installer excludes retired expert identities");
 
+  for (const required of [".mcp.json", "CLAUDE.md", "scripts/workbook-check.mjs", "scripts/workbook-read.mjs"]) {
+    await access(path.join(installedRoot, required));
+  }
+  const frontmatterField = (text, field) =>
+    text.split(/\r?\n/u).slice(1, 12).find((line) => line.startsWith(`${field}:`))?.slice(field.length + 1).trim();
+  const adapterDirs = (await readdir(path.join(installedRoot, ".claude", "skills"))).sort();
+  assert.equal(adapterDirs.length, 9, `expected 9 Claude adapters, found ${adapterDirs.length}`);
+  for (const dir of adapterDirs) {
+    const adapter = await readFile(path.join(installedRoot, ".claude", "skills", dir, "SKILL.md"), "utf8");
+    const source = await readFile(path.join(repositoryRoot, "skills", dir, "SKILL.md"), "utf8");
+    assert.equal(frontmatterField(adapter, "name"), dir, `${dir}: adapter name must equal folder`);
+    assert.equal(frontmatterField(adapter, "description"), frontmatterField(source, "description"), `${dir}: adapter description must equal source`);
+  }
+  const installedGitignore = await readFile(path.join(installedRoot, ".gitignore"), "utf8");
+  assert.match(installedGitignore, /^\.claude\/settings\.local\.json\s*$/mu);
+  record("installer writes Claude Code layout (.mcp.json, CLAUDE.md, 9 adapters, gitignore) and workbook scripts");
+
   const compassSkill = await readFile(
     path.join(installedRoot, "skills", "karpathy-guidelines", "SKILL.md"),
     "utf8",

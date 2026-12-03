@@ -21,7 +21,7 @@
     },
     "firstRole": {
       "type": "string",
-      "enum": ["Router", "Ti", "Teo", "LauDe", "LeBa", "Mit", "Co"]
+      "enum": ["Router", "Ti", "Teo", "LauDe", "LeBa", "Mit", "Co", "DocumentWriter"]
     },
     "workspaceAction": {
       "type": "string",

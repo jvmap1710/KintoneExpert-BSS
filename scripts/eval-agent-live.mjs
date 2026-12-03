@@ -11,9 +11,29 @@ const limit = limitIndex >= 0 ? Number(args[limitIndex + 1]) : Infinity;
 const caseIndex = args.indexOf("--case");
 const selectedIds =
   caseIndex >= 0 ? new Set(args[caseIndex + 1].split(",").map((id) => id.trim())) : null;
-if (!args.includes("--confirm-live")) {
-  throw new Error("Live Codex eval requires --confirm-live.");
+if (args.includes("--help") || args.includes("-h")) {
+  console.log(
+    [
+      "Usage: node scripts/eval-agent-live.mjs --confirm-live [--host codex|claude] [--limit N] [--case id,id]",
+      "  --host          Agent host to evaluate (default: codex).",
+      "                  codex:  codex exec (read-only sandbox, output schema)",
+      "                  claude: claude -p --output-format json --permission-mode plan",
+      "  --confirm-live  Required; live runs call the host agent and may cost money.",
+    ].join("\n"),
+  );
+  process.exit(0);
 }
+const hostIndex = args.indexOf("--host");
+const host = hostIndex >= 0 ? args[hostIndex + 1] : "codex";
+if (!["codex", "claude"].includes(host)) {
+  throw new Error(`Unknown --host "${host}"; expected codex or claude.`);
+}
+if (!args.includes("--confirm-live")) {
+  throw new Error(`Live ${host} eval requires --confirm-live.`);
+}
+const routerSchema = JSON.parse(
+  await readFile(path.join(root, "evals", "router-result.schema.json"), "utf8"),
+);
 const cases = JSON.parse(await readFile(path.join(root, "evals", "router-cases.json")));
 const selected = cases
   .filter((item) => !selectedIds || selectedIds.has(item.id))
@@ -21,6 +41,72 @@ const selected = cases
 if (!selected.length) throw new Error("No live eval cases matched the selection.");
 await mkdir(path.join(root, ".tmp"), { recursive: true });
 const runRoot = await mkdtemp(path.join(root, ".tmp", "agent-eval-"));
+
+function spawnHost(executable, hostArgs, prompt) {
+  return new Promise((resolve, reject) => {
+    const command = process.platform === "win32" ? process.env.ComSpec : executable;
+    const commandArgs =
+      process.platform === "win32" ? ["/d", "/s", "/c", executable, ...hostArgs] : hostArgs;
+    const child = spawn(command, commandArgs, {
+      cwd: root,
+      stdio: ["pipe", "pipe", "pipe"],
+      windowsHide: true,
+    });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (chunk) => {
+      stdout += chunk;
+    });
+    child.stderr.on("data", (chunk) => {
+      stderr += chunk;
+    });
+    child.on("error", reject);
+    child.stdin.end(prompt);
+    child.on("exit", (code) =>
+      code === 0
+        ? resolve(stdout)
+        : reject(new Error(`${executable} failed (${code}): ${stderr || stdout}`)),
+    );
+  });
+}
+
+// Extract the first balanced JSON object that parses and has the schema's required keys.
+function extractRoutingJson(text) {
+  const required = routerSchema.required;
+  for (let start = text.indexOf("{"); start >= 0; start = text.indexOf("{", start + 1)) {
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    for (let index = start; index < text.length; index += 1) {
+      const character = text[index];
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (character === "\\") escaped = true;
+        else if (character === '"') inString = false;
+      } else if (character === '"') inString = true;
+      else if (character === "{") depth += 1;
+      else if (character === "}" && --depth === 0) {
+        try {
+          const value = JSON.parse(text.slice(start, index + 1));
+          if (value && required.every((key) => key in value)) return value;
+        } catch {}
+        break;
+      }
+    }
+  }
+  throw new Error("No routing JSON matching the schema found in the claude result.");
+}
+
+async function runClaude(prompt) {
+  const stdout = await spawnHost(
+    "claude",
+    ["-p", "--output-format", "json", "--permission-mode", "plan"],
+    prompt,
+  );
+  const envelope = JSON.parse(stdout);
+  if (envelope.is_error) throw new Error(`claude reported an error: ${envelope.result}`);
+  return extractRoutingJson(String(envelope.result ?? ""));
+}
 
 function runCodex(prompt, output) {
   const baseArgs = [
@@ -66,12 +152,19 @@ try {
       "Apply the repository's routing rules to the simulated first user message below.",
       "The wrapper is not an Expert Consultation request; classify only the simulated message.",
       "Do not call tools, inspect project files, create a workspace, or perform the requested work.",
-      "Return only the structured routing decision required by the output schema.",
+      host === "claude"
+        ? `Reply with only one JSON object (no prose, no code fence) matching this JSON Schema:\n${JSON.stringify(routerSchema)}`
+        : "Return only the structured routing decision required by the output schema.",
       `SIMULATED FIRST USER MESSAGE:\n${item.prompt}`,
     ].join("\n\n");
     try {
-      await runCodex(prompt, output);
-      const actual = JSON.parse(await readFile(output, "utf8"));
+      let actual;
+      if (host === "claude") {
+        actual = await runClaude(prompt);
+      } else {
+        await runCodex(prompt, output);
+        actual = JSON.parse(await readFile(output, "utf8"));
+      }
       const comparedFields = [
         "entryRoute",
         "projectType",
@@ -116,6 +209,7 @@ try {
     `${JSON.stringify(
       {
         schemaVersion: 1,
+        host,
         generatedAt: new Date().toISOString(),
         passed,
         total: selected.length,

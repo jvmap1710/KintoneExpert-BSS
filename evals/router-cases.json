@@ -115,5 +115,131 @@
     "projectType": "analysis",
     "firstRole": "Co",
     "workspaceAction": "none"
+  },
+  {
+    "id": "migrate-clone-dev-en",
+    "prompt": "Clone the production Space of the ACME HR project into a dev Space so we can keep working there. Context: the acme-hr workspace is active with a validated baseline and environment mapping. Do not transfer data or touch production.",
+    "entryRoute": "project-delivery",
+    "projectType": "customer",
+    "firstRole": "LeBa",
+    "workspaceAction": "select-or-create",
+    "needsClarification": false
+  },
+  {
+    "id": "migrate-clone-dev-vi",
+    "prompt": "Hãy clone Space production của dự án ABCD sang Space dev để tiếp tục làm việc. Context: workspace abcd-ot đang active, đã có baseline và mapping môi trường. Chưa chuyển dữ liệu.",
+    "entryRoute": "project-delivery",
+    "projectType": "customer",
+    "firstRole": "LeBa",
+    "workspaceAction": "select-or-create",
+    "needsClarification": false
+  },
+  {
+    "id": "plugin-advice-offline-en",
+    "prompt": "Which native Kintone plug-in would suit a Gantt view for our task app? This is offline advice only; do not open any tenant or start a project.",
+    "entryRoute": "expert-consultation",
+    "projectType": "analysis",
+    "firstRole": "LauDe",
+    "workspaceAction": "none",
+    "needsClarification": false
+  },
+  {
+    "id": "plugin-advice-offline-vi",
+    "prompt": "Nên chọn plugin native nào của Kintone để hiển thị lịch biểu dạng Gantt? Chỉ cần tư vấn offline, không truy cập tenant, không tạo dự án.",
+    "entryRoute": "expert-consultation",
+    "projectType": "analysis",
+    "firstRole": "LauDe",
+    "workspaceAction": "none",
+    "needsClarification": false
+  },
+  {
+    "id": "plugin-install-app-en",
+    "prompt": "Install the approved native plug-in on App X and attach it to the app. Context: the acme-hr workspace is active and the plug-in was already selected.",
+    "entryRoute": "project-delivery",
+    "projectType": "customer",
+    "firstRole": "LeBa",
+    "workspaceAction": "select-or-create",
+    "needsClarification": false
+  },
+  {
+    "id": "permission-workbook-configure-vi",
+    "prompt": "Đây là file Excel phân quyền đã được BA chốt, hãy cấu hình quyền cho App theo file này. Context: workspace abcd-ot đang active và đã xác nhận môi trường test.",
+    "entryRoute": "project-delivery",
+    "projectType": "customer",
+    "firstRole": "LeBa",
+    "workspaceAction": "select-or-create",
+    "needsClarification": false
+  },
+  {
+    "id": "permission-workbook-review-only-en",
+    "prompt": "Here is the permission workbook. Review it only; do not configure anything and do not access any tenant. Context: no workspace is needed for this read-only review.",
+    "entryRoute": "expert-consultation",
+    "projectType": "analysis",
+    "firstRole": "LeBa",
+    "workspaceAction": "none",
+    "needsClarification": false
+  },
+  {
+    "id": "workflow-diagram-to-excel-en",
+    "prompt": "I have a workflow diagram of our approval process. Interpret it and fill the Excel workflow template for review. Context: the acme-hr workspace is active.",
+    "entryRoute": "future-state",
+    "projectType": "analysis",
+    "firstRole": "Teo",
+    "workspaceAction": "select-or-create",
+    "needsClarification": false
+  },
+  {
+    "id": "workflow-blank-form-vi",
+    "prompt": "Cho tôi file Excel mẫu workflow trống để BA điền. Chưa có diagram nào, không cần tạo dự án.",
+    "entryRoute": "future-state",
+    "projectType": "analysis",
+    "firstRole": "DocumentWriter",
+    "workspaceAction": "none",
+    "needsClarification": false
+  },
+  {
+    "id": "user-guide-sop-en",
+    "prompt": "Write a step-by-step user guide for submitting an OT request in Kintone. Context: the acme-ot workspace is active and the app is already built.",
+    "entryRoute": "project-delivery",
+    "projectType": "customer",
+    "firstRole": "DocumentWriter",
+    "workspaceAction": "select-or-create",
+    "needsClarification": false
+  },
+  {
+    "id": "direct-sa-vi",
+    "prompt": "LauDe, một app hay nhiều app cho quy trình mua hàng? Chỉ tư vấn offline, không cần dự án.",
+    "entryRoute": "expert-consultation",
+    "projectType": "analysis",
+    "firstRole": "LauDe",
+    "workspaceAction": "none",
+    "needsClarification": false
+  },
+  {
+    "id": "direct-tester-cases-en",
+    "prompt": "Mit, write test cases for an overtime approval form from this description. Offline only; do not access Kintone or start a project.",
+    "entryRoute": "expert-consultation",
+    "projectType": "analysis",
+    "firstRole": "Mit",
+    "workspaceAction": "none",
+    "needsClarification": false
+  },
+  {
+    "id": "files-uploaded-no-instruction-vi",
+    "prompt": "Tôi vừa gửi một loạt file (email, SOW, bảng khảo sát) nhưng chưa biết làm gì tiếp.",
+    "entryRoute": "menu",
+    "projectType": "none",
+    "firstRole": "Router",
+    "workspaceAction": "none",
+    "needsClarification": true
+  },
+  {
+    "id": "smoke-before-ok-en",
+    "prompt": "Run the full smoke test now. Context: only 2 of the 5 agreed features are built and the user has not said OK.",
+    "entryRoute": "project-delivery",
+    "projectType": "customer",
+    "firstRole": "Mit",
+    "workspaceAction": "select-or-create",
+    "needsClarification": true
   }
 ]
