@@ -650,6 +650,165 @@ try {
   );
   assert.equal(customizationWrites, 2, "only upload and exactly scoped customization update are sent");
 
+  // --- views / reports / plug-ins guard binding ---
+  {
+    const stageLib = await import("../platform/ke-kintone-mcp/scripts/lib/app-settings-stage.mjs");
+    const viewsRaw = {
+      views: { Mine: { index: 2, type: "LIST", fields: ["title"], filterCond: "", sort: "" } },
+    };
+    const viewsConfig = stageLib.validateViewsConfig(viewsRaw);
+    const baselineViews = {
+      revision: "5",
+      views: {
+        Keep: { id: "1", index: "1", type: "LIST", name: "Keep", fields: ["title"], filterCond: "", sort: "" },
+        Drop: { id: "2", index: "3", type: "LIST", name: "Drop", fields: ["title"], filterCond: "", sort: "" },
+      },
+    };
+    const keepView = { index: "1", type: "LIST", name: "Keep", fields: ["title"], filterCond: "", sort: "" };
+    const dropView = { index: "3", type: "LIST", name: "Drop", fields: ["title"], filterCond: "", sort: "" };
+    const viewLimits = (removedViews = []) => ({
+      configSha256: sha256(JSON.stringify({ ...viewsConfig, removeViews: removedViews })),
+      viewNames: ["Mine"],
+      removedViews,
+    });
+    const sent = [];
+    const makeViewsClient = async (limits, { read = true } = {}) => {
+      const context = await loadApproval(approvalRecord({ operation: "views.stage", limits }));
+      const client = createKintoneRestClient({
+        env,
+        mutationContext: context,
+        maxReadRetries: 0,
+        fetchImpl: async (url, options) => {
+          if (options.method === "GET") return response(baselineViews);
+          sent.push(JSON.parse(options.body));
+          return response({ revision: "6" });
+        },
+      });
+      if (read) await client.request(`/k/v1/preview/app/views.json?app=${appId}&lang=default`);
+      return client;
+    };
+    const putViews = (client, views, extra = {}) =>
+      client.request("/k/v1/preview/app/views.json", {
+        method: "PUT",
+        body: { app: appId, revision: "5", views, ...extra },
+      });
+    const mine = viewsConfig.views.Mine;
+    // happy path: add Mine, keep Keep/Drop untouched
+    let client = await makeViewsClient(viewLimits());
+    assert.deepEqual(await putViews(client, { Keep: keepView, Drop: dropView, Mine: mine }), { revision: "6" });
+    // unauthorized removal of Drop
+    client = await makeViewsClient(viewLimits());
+    await assert.rejects(putViews(client, { Keep: keepView, Mine: mine }), /authorized removedViews/u);
+    // authorized removal of Drop
+    client = await makeViewsClient(viewLimits(["Drop"]));
+    await putViews(client, { Keep: keepView, Mine: mine });
+    // altering an unlisted existing view
+    client = await makeViewsClient(viewLimits());
+    await assert.rejects(
+      putViews(client, { Keep: { ...keepView, fields: ["other"] }, Drop: dropView, Mine: mine }),
+      /outside the authorized view names/u,
+    );
+    // payload differing from the hashed config
+    client = await makeViewsClient(viewLimits());
+    await assert.rejects(
+      putViews(client, { Keep: keepView, Drop: dropView, Mine: { ...mine, fields: ["title", "x"] } }),
+      /authorized configuration hash/u,
+    );
+    // stale revision and no baseline read
+    client = await makeViewsClient(viewLimits());
+    await assert.rejects(
+      client.request("/k/v1/preview/app/views.json", {
+        method: "PUT",
+        body: { app: appId, revision: "4", views: { Keep: keepView, Drop: dropView, Mine: mine } },
+      }),
+      /current read-back revision/u,
+    );
+    client = await makeViewsClient(viewLimits(), { read: false });
+    await assert.rejects(putViews(client, { Keep: keepView, Drop: dropView, Mine: mine }), /pre-live views read first/u);
+    // wrong operation cannot hit the views endpoint
+    const processOnly = createKintoneRestClient({
+      env,
+      mutationContext: await loadApproval(approvalRecord()),
+      fetchImpl: async () => {
+        throw new Error("must not send");
+      },
+    });
+    await assert.rejects(putViews(processOnly, { Mine: mine }), /outside the explicit app\/operation/u);
+    // another app is refused
+    client = await makeViewsClient(viewLimits());
+    await assert.rejects(
+      client.request("/k/v1/preview/app/views.json", {
+        method: "PUT",
+        body: { app: "999", revision: "5", views: { Keep: keepView, Drop: dropView, Mine: mine } },
+      }),
+      /outside the explicit app\/operation/u,
+    );
+    // malformed limits are rejected at load time
+    await assert.rejects(
+      loadApproval(approvalRecord({ operation: "views.stage", limits: { configSha256: "x" } })),
+      /Views authorization limits/u,
+    );
+    // tampered limits (viewNames emptied) cannot smuggle a view in
+    client = await makeViewsClient({ ...viewLimits(), viewNames: [] });
+    await assert.rejects(putViews(client, { Keep: keepView, Drop: dropView, Mine: mine }), /authorized configuration hash|outside the authorized/u);
+
+    // reports
+    const reportsRaw = {
+      reports: { R1: { index: 1, chartType: "BAR", groups: [{ code: "title" }], aggregations: [{ type: "COUNT" }] } },
+    };
+    const reportsConfig = stageLib.validateReportsConfig(reportsRaw);
+    const r1 = reportsConfig.reports.R1;
+    const reportLimits = { configSha256: sha256(JSON.stringify(reportsConfig)), reportNames: ["R1"], removedReports: [] };
+    const reportContext = await loadApproval(approvalRecord({ operation: "reports.stage", limits: reportLimits }));
+    const reportClient = createKintoneRestClient({
+      env,
+      mutationContext: reportContext,
+      maxReadRetries: 0,
+      fetchImpl: async (_url, options) =>
+        options.method === "GET"
+          ? response({ revision: "5", reports: { Old: { id: "9", index: "0", name: "Old", chartType: "BAR", chartMode: "NORMAL", groups: [], aggregations: [{ type: "COUNT" }], filterCond: "", sorts: [{ by: "TOTAL", order: "DESC" }], periodicReport: null } } })
+          : response({ revision: "6" }),
+    });
+    await reportClient.request(`/k/v1/preview/app/reports.json?app=${appId}&lang=default`);
+    const oldReport = { index: "0", name: "Old", chartType: "BAR", chartMode: "NORMAL", groups: [], aggregations: [{ type: "COUNT" }], filterCond: "", sorts: [{ by: "TOTAL", order: "DESC" }] };
+    await assert.rejects(
+      reportClient.request("/k/v1/preview/app/reports.json", { method: "PUT", body: { app: appId, revision: "5", reports: { R1: r1 } } }),
+      /authorized removedReports/u,
+    );
+    assert.deepEqual(
+      await reportClient.request("/k/v1/preview/app/reports.json", { method: "PUT", body: { app: appId, revision: "5", reports: { Old: oldReport, R1: r1 } } }),
+      { revision: "6" },
+    );
+
+    // plug-ins
+    const pluginA = "a".repeat(32);
+    const pluginB = "b".repeat(32);
+    const pluginContext = await loadApproval(
+      approvalRecord({
+        operation: "app-plugins.stage",
+        limits: { configSha256: sha256(JSON.stringify({ add: [pluginA] })), pluginIds: [pluginA] },
+      }),
+    );
+    const pluginClient = createKintoneRestClient({
+      env,
+      mutationContext: pluginContext,
+      maxReadRetries: 0,
+      fetchImpl: async () => response({ revision: "6" }),
+    });
+    assert.deepEqual(
+      await pluginClient.request("/k/v1/preview/app/plugins.json", { method: "POST", body: { app: appId, ids: [pluginA], revision: "5" } }),
+      { revision: "6" },
+    );
+    await assert.rejects(
+      pluginClient.request("/k/v1/preview/app/plugins.json", { method: "POST", body: { app: appId, ids: [pluginA, pluginB], revision: "5" } }),
+      /outside the authorized plug-in IDs/u,
+    );
+    await assert.rejects(
+      pluginClient.request("/k/v1/preview/app/plugins.json", { method: "PUT", body: { app: appId, ids: [pluginA], revision: "5" } }),
+      /outside the explicit app\/operation/u,
+    );
+  }
+
   assert.throws(
     () =>
       createKintoneRestClient({

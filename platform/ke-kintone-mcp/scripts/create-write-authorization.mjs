@@ -75,8 +75,25 @@ async function main() {
         replaceExisting: process.argv.includes("--replace-existing"),
       },
     });
+  } else if (["views.stage", "reports.stage", "app-plugins.stage"].includes(operation)) {
+    const configPath = argument("config");
+    if (!configPath) throw new Error(`--config is required for ${operation}.`);
+    const absolute = await resolveProjectFile({ project, filePath: configPath });
+    const parsed = JSON.parse(await readFile(absolute, "utf8"));
+    const removed = JSON.parse(
+      argument(operation === "views.stage" ? "removed-views-json" : "removed-reports-json") ?? "[]",
+    );
+    if (operation === "views.stage") {
+      record = buildAuthorizationRecord({ ...common, viewsConfig: parsed, removedViews: removed });
+    } else if (operation === "reports.stage") {
+      record = buildAuthorizationRecord({ ...common, reportsConfig: parsed, removedReports: removed });
+    } else {
+      record = buildAuthorizationRecord({ ...common, pluginsConfig: parsed });
+    }
   } else {
-    throw new Error("--operation must be process-management.stage or app-customization.stage.");
+    throw new Error(
+      "--operation must be process-management.stage, app-customization.stage, views.stage, reports.stage or app-plugins.stage.",
+    );
   }
 
   const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -87,7 +104,8 @@ async function main() {
   const fileName =
     argument("name") ??
     `approval-${stamp}-app${appId}-${operation.split(".")[0]}.json`;
-  await writeFile(path.join(directory, fileName), `${JSON.stringify(record, null, 2)}\n`, {
+  const recordPath = path.join(directory, fileName);
+  await writeFile(recordPath, `${JSON.stringify(record, null, 2)}\n`, {
     flag: "wx",
   });
   // Prove the record loads under the same checks the stage commands apply.

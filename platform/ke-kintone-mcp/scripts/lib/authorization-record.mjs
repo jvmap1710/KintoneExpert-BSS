@@ -1,6 +1,12 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { validateProcessConfig } from "./process-management-verification.mjs";
+import {
+  sha256Hex as stageSha256,
+  validatePluginsConfig,
+  validateReportsConfig,
+  validateViewsConfig,
+} from "./app-settings-stage.mjs";
 
 const MAX_VALIDITY_HOURS = 24;
 
@@ -27,6 +33,11 @@ export function buildAuthorizationRecord({
   removedStates = [],
   removedActions = [],
   customization,
+  viewsConfig,
+  removedViews = [],
+  reportsConfig,
+  removedReports = [],
+  pluginsConfig,
 }) {
   if (!Number.isFinite(validityHours) || validityHours <= 0 || validityHours > MAX_VALIDITY_HOURS) {
     throw new Error(`Validity must be greater than 0 and at most ${MAX_VALIDITY_HOURS} hours.`);
@@ -49,8 +60,30 @@ export function buildAuthorizationRecord({
       maxFileBytes: bytes.byteLength,
       replaceExisting,
     };
+  } else if (operation === "views.stage") {
+    const config = validateViewsConfig(structuredClone(viewsConfig));
+    limits = {
+      configSha256: stageSha256(JSON.stringify(config)),
+      viewNames: Object.keys(config.views),
+      removedViews: [...removedViews],
+    };
+  } else if (operation === "reports.stage") {
+    const config = validateReportsConfig(structuredClone(reportsConfig));
+    limits = {
+      configSha256: stageSha256(JSON.stringify(config)),
+      reportNames: Object.keys(config.reports),
+      removedReports: [...removedReports],
+    };
+  } else if (operation === "app-plugins.stage") {
+    const config = validatePluginsConfig(structuredClone(pluginsConfig));
+    limits = {
+      configSha256: stageSha256(JSON.stringify(config)),
+      pluginIds: [...config.add],
+    };
   } else {
-    throw new Error("--operation must be process-management.stage or app-customization.stage.");
+    throw new Error(
+      "--operation must be process-management.stage, app-customization.stage, views.stage, reports.stage or app-plugins.stage.",
+    );
   }
   const issuedAt = new Date(now - 1000);
   const expiresAt = new Date(now + validityHours * 3600 * 1000);

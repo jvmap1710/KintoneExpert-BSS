@@ -258,6 +258,10 @@ helper; do not generate an ad-hoc uploader or authorization header.
 For Process Management, use the shared `process:stage` command with a complete
 project-scoped JSON definition and keep deployment as a separate approval.
 
+For views, reports (graphs) and adding App plug-ins (an MCP capability gap), use
+the guarded `views:stage`, `reports:stage` and `plugins:stage` commands per
+`references/views-reports-plugins.md`; never an ad-hoc REST script.
+
 MCP and an approved official REST path can be orchestrated in one build. Pick
 the supported channel per operation, not once for the entire session. A common
 flow is MCP for App, fields, and layout, followed by REST for JavaScript upload

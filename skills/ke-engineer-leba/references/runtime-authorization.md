@@ -42,7 +42,13 @@ file, positive `maxFileBytes`, and boolean `replaceExisting`. For
 `process-management.stage`, it must bind the lowercase SHA-256 of the
 validated/normalized configuration (`JSON.stringify(config)`), the exact
 `removedStates` array, and exact `removedActions` objects with `name`, `from`,
-and `to`. Use `guestSpace: null` for a normal App or its string ID for a Guest
+and `to`. For `views.stage` / `reports.stage`, `limits` binds `configSha256` (SHA-256 of
+the validated config, `{views|reports, removeViews|removeReports}`), the exact
+`viewNames`/`reportNames` being added or updated, and the exact
+`removedViews`/`removedReports` (empty unless the user approved deleting them).
+For `app-plugins.stage`, it binds `configSha256` and the exact `pluginIds`.
+See `views-reports-plugins.md`.
+Use `guestSpace: null` for a normal App or its string ID for a Guest
 Space. The record's operation is exactly `app-customization.stage` or
 `process-management.stage`.
 

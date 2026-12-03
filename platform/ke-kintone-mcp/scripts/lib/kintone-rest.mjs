@@ -4,6 +4,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual, parseEnv } from "node:util";
 import { validateProject } from "../../../../scripts/lib/project-state.mjs";
+import {
+  assertPluginsMutation,
+  assertReportsMutation,
+  assertViewsMutation,
+} from "./app-settings-stage.mjs";
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../");
 const packageEnvPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.env");
@@ -333,6 +338,35 @@ function validateLimits(authorization, expectedOperation) {
         "Process authorization limits must bind configSha256, removedStates, and removedActions.",
       );
     }
+  } else if (expectedOperation === "views.stage") {
+    const nameList = (value) =>
+      Array.isArray(value) && value.every((name) => typeof name === "string" && name);
+    if (
+      !/^[a-f0-9]{64}$/u.test(limits.configSha256 ?? "") ||
+      !nameList(limits.viewNames) ||
+      !nameList(limits.removedViews)
+    ) {
+      throw new Error("Views authorization limits must bind configSha256, viewNames, and removedViews.");
+    }
+  } else if (expectedOperation === "reports.stage") {
+    const nameList = (value) =>
+      Array.isArray(value) && value.every((name) => typeof name === "string" && name);
+    if (
+      !/^[a-f0-9]{64}$/u.test(limits.configSha256 ?? "") ||
+      !nameList(limits.reportNames) ||
+      !nameList(limits.removedReports)
+    ) {
+      throw new Error("Reports authorization limits must bind configSha256, reportNames, and removedReports.");
+    }
+  } else if (expectedOperation === "app-plugins.stage") {
+    if (
+      !/^[a-f0-9]{64}$/u.test(limits.configSha256 ?? "") ||
+      !Array.isArray(limits.pluginIds) ||
+      !limits.pluginIds.length ||
+      !limits.pluginIds.every((id) => /^[a-z]{32}$/u.test(id))
+    ) {
+      throw new Error("Plug-in authorization limits must bind configSha256 and pluginIds.");
+    }
   } else {
     throw new Error("Unsupported mutation operation.");
   }
@@ -498,6 +532,7 @@ export async function loadMutationAuthorization({
     authorizationHash: sha256(authorizationBytes),
     uploadedFileKeys: new Set(),
     customizationBaseline: null,
+    settingsBaseline: null,
   });
   return context;
 }
@@ -817,6 +852,26 @@ async function authorizeMutation({ context, endpoint, method, body }) {
     return { state, upload: false };
   }
 
+  const settingsEndpoint = {
+    "views.stage": ["PUT", "views", assertViewsMutation],
+    "reports.stage": ["PUT", "reports", assertReportsMutation],
+    "app-plugins.stage": ["POST", "plugins", assertPluginsMutation],
+  }[context.operation];
+  if (
+    settingsEndpoint &&
+    method === settingsEndpoint[0] &&
+    endpoint.pathname === `${apiRoot}/preview/app/${settingsEndpoint[1]}.json` &&
+    body?.app !== undefined &&
+    String(body.app) === context.app
+  ) {
+    settingsEndpoint[2]({
+      limits: context.limits,
+      baseline: state.settingsBaseline?.data,
+      body,
+    });
+    return { state, upload: false };
+  }
+
   throw new Error(
     "Mutation method or endpoint is outside the explicit app/operation authorization scope.",
   );
@@ -1040,6 +1095,24 @@ export function createKintoneRestClient({
                 requestPath: endpoint.pathname,
                 data: structuredClone(data),
               };
+            }
+          }
+          const settingsFile = { "views.stage": "views", "reports.stage": "reports" }[
+            mutationContext?.operation
+          ];
+          if (
+            normalizedMethod === "GET" &&
+            settingsFile &&
+            endpoint.pathname ===
+              `${mutationContext.guestSpace ? `/k/guest/${mutationContext.guestSpace}/v1` : "/k/v1"}/preview/app/${settingsFile}.json` &&
+            endpoint.searchParams.getAll("app").length === 1 &&
+            endpoint.searchParams.get("app") === mutationContext.app &&
+            endpoint.searchParams.get("lang") === "default" &&
+            [...endpoint.searchParams.keys()].every((key) => key === "app" || key === "lang")
+          ) {
+            const state = mutationContexts.get(mutationContext);
+            if (state) {
+              state.settingsBaseline = { requestPath: endpoint.pathname, data: structuredClone(data) };
             }
           }
           return data;

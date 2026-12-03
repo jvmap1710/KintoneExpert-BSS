@@ -57,3 +57,16 @@ independent subset may proceed only with the remainder explicitly blocked.
 If scope changes, update the inventory and seek approval only for the new
 configuration/operation delta. Do not toggle tool filters for ordinary tasks;
 preserve any custom filter unless the user explicitly approves changing it.
+
+## Known MCP capability gaps with a guarded Kit helper
+
+The published Kintone MCP (1.11.2) does not expose these; the guarded Kit REST
+helper is the approved channel once the user approves the exact change. Mark
+them with this channel in the inventory instead of `UNRESOLVED`:
+
+| Operation | Channel | Command / operation | Reference |
+| --- | --- | --- | --- |
+| App views (list/calendar/custom) | Kit REST helper | `views:stage` / `views.stage` | `views-reports-plugins.md` |
+| Reports (graphs) | Kit REST helper | `reports:stage` / `reports.stage` | `views-reports-plugins.md` |
+| Add App plug-ins | Kit REST helper | `plugins:stage` / `app-plugins.stage` | `views-reports-plugins.md` |
+| Plug-in settings, plug-in removal | Plug-in settings UI via Playwright, user-approved | none (REST cannot do it) | `views-reports-plugins.md` |

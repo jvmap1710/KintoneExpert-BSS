@@ -404,3 +404,220 @@ import { validateNewStateKeys } from "./lib/process-management-verification.mjs"
     /--operation must be/u,
   );
 }
+
+// --- Views / reports / plug-ins staging (mocked client, no network) ---
+import {
+  mergeReports,
+  mergeViews,
+  stageAppPlugins,
+  stageReports,
+  stageViews,
+  validatePluginsConfig,
+  validateReportsConfig,
+  validateViewFields,
+  validateViewsConfig,
+  sha256Hex as stageSha,
+} from "./lib/app-settings-stage.mjs";
+
+{
+  const apiRoot = "/k/v1";
+  const props = {
+    title: { type: "SINGLE_LINE_TEXT" },
+    due: { type: "DATE" },
+    amount: { type: "NUMBER" },
+    rows: { type: "SUBTABLE" },
+  };
+  const existingViews = {
+    "(Assigned to me)": { id: "1", index: "0", type: "LIST", name: "(Assigned to me)", builtinType: "ASSIGNEE", fields: ["title"], filterCond: "", sort: "" },
+    Keep: { id: "2", index: "1", type: "LIST", name: "Keep", fields: ["title"], filterCond: "", sort: "due asc" },
+  };
+  const viewsRaw = { views: { Mine: { index: 2, type: "LIST", fields: ["title", "due"], filterCond: 'title like "a"', sort: "due desc" } } };
+  const viewsLimits = (raw, removed = []) => {
+    const config = validateViewsConfig(raw);
+    return {
+      configSha256: stageSha(JSON.stringify(config)),
+      viewNames: Object.keys(config.views),
+      removedViews: removed,
+    };
+  };
+  // fake preview store implementing GET/PUT with revision bump
+  function fakeStore({ views = existingViews, reports = {}, plugins = [], corrupt = false, installed403 = false } = {}) {
+    const state = { revision: 10, views: structuredClone(views), reports: structuredClone(reports), plugins: structuredClone(plugins), calls: [] };
+    const withId = (map) => Object.fromEntries(Object.entries(map).map(([k, v], i) => [k, { id: String(100 + i), ...v }]));
+    return {
+      state,
+      async request(path, { method = "GET", body } = {}) {
+        state.calls.push(`${method} ${path.split("?")[0]}`);
+        if (path.includes("form/fields.json")) return { properties: props };
+        if (path.startsWith("/k/v1/plugins.json")) {
+          if (installed403) throw new KintoneRestError("GET", "/k/v1/plugins.json", 403, { code: "CB_NO02", message: "No privilege." });
+          return { plugins: [{ id: "a".repeat(32), name: "A" }, { id: "b".repeat(32), name: "B" }] };
+        }
+        if (method === "GET" && path.includes("views.json")) return { revision: String(state.revision), views: withId(state.views) };
+        if (method === "GET" && path.includes("reports.json")) return { revision: String(state.revision), reports: withId(state.reports) };
+        if (method === "GET" && path.includes("app/plugins.json")) return { revision: String(state.revision), plugins: state.plugins };
+        if (method === "PUT" && path.endsWith("views.json")) { state.views = structuredClone(body.views); state.revision += 1; if (corrupt) state.views.Mine = { ...state.views.Mine, fields: ["title"] }; return { revision: String(state.revision) }; }
+        if (method === "PUT" && path.endsWith("reports.json")) { state.reports = structuredClone(body.reports); state.revision += 1; return { revision: String(state.revision) }; }
+        if (method === "POST" && path.endsWith("plugins.json")) { state.plugins.push(...body.ids.map((id) => ({ id, name: id, enabled: true }))); state.revision += 1; return { revision: String(state.revision) }; }
+        throw new Error(`unexpected ${method} ${path}`);
+      },
+    };
+  }
+
+  // merge preserves existing views (builtin keeps builtinType, id dropped)
+  const merged = mergeViews(existingViews, validateViewsConfig(viewsRaw));
+  assert.deepEqual(merged.added, ["Mine"]);
+  assert.deepEqual(merged.preserved.sort(), ["(Assigned to me)", "Keep"]);
+  assert.equal(merged.views["(Assigned to me)"].builtinType, "ASSIGNEE");
+  assert.equal("id" in merged.views.Keep, false);
+  assert.throws(() => mergeViews(existingViews, validateViewsConfig({ views: { X: { index: 1, type: "LIST", fields: ["title"] } } })), /index 1 would be used/u);
+  assert.throws(() => mergeViews(existingViews, validateViewsConfig({ views: { "(Assigned to me)": { index: 0, type: "LIST", fields: ["title"] } } })), /built-in view/u);
+  assert.throws(() => mergeViews(existingViews, validateViewsConfig({ views: { Mine: { index: 2, type: "LIST", fields: ["title"] } }, removeViews: ["Nope"] })), /does not exist/u);
+
+  // offline validation
+  assert.throws(() => validateViewsConfig({ views: { A: { index: 1, type: "GANTT" } } }), /LIST, CALENDAR or CUSTOM/u);
+  assert.throws(() => validateViewsConfig({ views: { A: { type: "LIST", fields: ["x"] } } }), /explicit non-negative integer index/u);
+  assert.throws(() => validateViewsConfig({ views: { A: { index: 1, type: "LIST", fields: ["x"], filterCond: "a = (1" } } }), /unbalanced/u);
+  assert.throws(() => validateViewsConfig({ views: { A: { index: 1, type: "LIST", fields: ["x"], filterCond: "a = 1 order by a" } } }), /condition only/u);
+  assert.throws(() => validateViewFields(validateViewsConfig({ views: { A: { index: 1, type: "LIST", fields: ["ghost"] } } }), props), /does not exist/u);
+  assert.throws(() => validateViewFields(validateViewsConfig({ views: { A: { index: 1, type: "LIST", fields: ["rows"] } } }), props), /cannot display SUBTABLE/u);
+  assert.throws(() => validateViewFields(validateViewsConfig({ views: { A: { index: 1, type: "CALENDAR", date: "title", title: "title" } } }), props), /date\/date-time/u);
+  validateViewFields(validateViewsConfig({ views: { A: { index: 1, type: "CALENDAR", date: "due", title: "title" }, B: { index: 2, type: "CUSTOM", html: "<div></div>" } } }), props);
+
+  // stageViews: happy path, preservation, removal gate, hash mismatch, read-back failure
+  {
+    const store = fakeStore();
+    const result = await stageViews({ client: store, apiRoot, appId: "5", rawConfig: viewsRaw, limits: viewsLimits(viewsRaw) });
+    assert.equal(result.verified, true);
+    assert.deepEqual(Object.keys(store.state.views).sort(), ["(Assigned to me)", "Keep", "Mine"]);
+    assert.ok(!store.state.calls.some((c) => c.startsWith("POST")));
+  }
+  {
+    const store = fakeStore();
+    await assert.rejects(
+      stageViews({ client: store, apiRoot, appId: "5", rawConfig: viewsRaw, limits: { ...viewsLimits(viewsRaw), configSha256: "0".repeat(64) } }),
+      /does not match the user-approved authorization hash/u,
+    );
+    assert.equal(store.state.calls.length, 0);
+  }
+  {
+    const removing = { views: viewsRaw.views, removeViews: ["Keep"] };
+    for (const [limits, allow, pattern] of [
+      [viewsLimits(removing, []), true, /removals do not match/u],
+      [viewsLimits(removing, ["Keep"]), false, /--allow-removals/u],
+    ]) {
+      const store = fakeStore();
+      await assert.rejects(stageViews({ client: store, apiRoot, appId: "5", rawConfig: removing, limits, allowRemovals: allow }), pattern);
+      assert.ok(!store.state.calls.some((c) => c.startsWith("PUT")), "no write when the removal gate refuses");
+    }
+    const store = fakeStore();
+    const ok = await stageViews({ client: store, apiRoot, appId: "5", rawConfig: removing, limits: viewsLimits(removing, ["Keep"]), allowRemovals: true });
+    assert.deepEqual(ok.removed, ["Keep"]);
+    assert.equal("Keep" in store.state.views, false);
+  }
+  {
+    const store = fakeStore({ corrupt: true });
+    await assert.rejects(
+      stageViews({ client: store, apiRoot, appId: "5", rawConfig: viewsRaw, limits: viewsLimits(viewsRaw) }),
+      /Views read-back failed\. PUT revision=11; GET revision=11\./u,
+    );
+  }
+
+  // reports
+  const reportRaw = { reports: { ByDue: { index: 1, chartType: "COLUMN", groups: [{ code: "due", per: "MONTH" }], aggregations: [{ type: "SUM", code: "amount" }] } } };
+  const existingReports = { Old: { id: "9", index: "0", name: "Old", chartType: "BAR", chartMode: "NORMAL", groups: [{ code: "title" }], aggregations: [{ type: "COUNT" }], filterCond: "", sorts: [{ by: "TOTAL", order: "DESC" }], periodicReport: null } };
+  assert.throws(() => validateReportsConfig({ reports: { R: { index: 0, chartType: "RADAR", groups: [], aggregations: [{ type: "COUNT" }] } } }), /chartType/u);
+  assert.throws(() => validateReportsConfig({ reports: { R: { index: 0, chartType: "BAR", groups: [], aggregations: [{ type: "SUM" }] } } }), /needs a field code/u);
+  {
+    const merged = mergeReports(existingReports, validateReportsConfig(reportRaw));
+    assert.deepEqual(merged.preserved, ["Old"]);
+    assert.equal("periodicReport" in merged.reports.Old, false);
+    const cfg = validateReportsConfig(reportRaw);
+    const limits = { configSha256: stageSha(JSON.stringify(cfg)), reportNames: ["ByDue"], removedReports: [] };
+    const store = fakeStore({ reports: existingReports });
+    const result = await stageReports({ client: store, apiRoot, appId: "5", rawConfig: reportRaw, limits });
+    assert.equal(result.verified, true);
+    assert.deepEqual(Object.keys(store.state.reports).sort(), ["ByDue", "Old"]);
+    const bad = { reports: { R: { index: 3, chartType: "PIE", groups: [{ code: "ghost" }], aggregations: [{ type: "COUNT" }] } } };
+    const badCfg = validateReportsConfig(bad);
+    await assert.rejects(
+      stageReports({ client: fakeStore(), apiRoot, appId: "5", rawConfig: bad, limits: { configSha256: stageSha(JSON.stringify(badCfg)), reportNames: ["R"], removedReports: [] } }),
+      /does not exist/u,
+    );
+    const rm = { ...reportRaw, removeReports: ["Old"] };
+    const rmCfg = validateReportsConfig(rm);
+    const rmLimits = { configSha256: stageSha(JSON.stringify(rmCfg)), reportNames: ["ByDue"], removedReports: ["Old"] };
+    const rmStore = fakeStore({ reports: existingReports });
+    await assert.rejects(stageReports({ client: rmStore, apiRoot, appId: "5", rawConfig: rm, limits: rmLimits }), /--allow-removals/u);
+    assert.ok(!rmStore.state.calls.some((c) => c.startsWith("PUT")));
+  }
+
+  // plug-ins
+  {
+    const A = "a".repeat(32);
+    const B = "b".repeat(32);
+    const C = "c".repeat(32);
+    assert.throws(() => validatePluginsConfig({ add: ["short"] }), /32-letter/u);
+    const limits = (ids) => ({ configSha256: stageSha(JSON.stringify(validatePluginsConfig({ add: ids }))), pluginIds: [...ids].sort() });
+    const store = fakeStore({ plugins: [{ id: A, name: "A", enabled: true }] });
+    const result = await stageAppPlugins({ client: store, apiRoot, appId: "5", rawConfig: { add: [A, B] }, limits: limits([A, B]) });
+    assert.deepEqual(result.added, [B]);
+    assert.deepEqual(result.alreadyAdded, [A]);
+    const noop = await stageAppPlugins({ client: fakeStore({ plugins: [{ id: A }, { id: B }] }), apiRoot, appId: "5", rawConfig: { add: [A, B] }, limits: limits([A, B]) });
+    assert.equal(noop.noChange, true);
+    await assert.rejects(
+      stageAppPlugins({ client: fakeStore(), apiRoot, appId: "5", rawConfig: { add: [C] }, limits: limits([C]) }),
+      /not installed/u,
+    );
+    const denied = fakeStore({ installed403: true });
+    await assert.rejects(
+      stageAppPlugins({ client: denied, apiRoot, appId: "5", rawConfig: { add: [B] }, limits: limits([B]) }),
+      /HTTP 403[\s\S]*administrator[\s\S]*--skip-installed-check/u,
+    );
+    assert.ok(!denied.state.calls.some((c) => c.startsWith("POST")));
+    const skipped = await stageAppPlugins({ client: denied, apiRoot, appId: "5", rawConfig: { add: [B] }, limits: limits([B]), skipInstalledCheck: true });
+    assert.equal(skipped.installedCheck, "skipped");
+    // read-back failure: store that drops the new plug-in
+    const lossy = fakeStore();
+    const realRequest = lossy.request.bind(lossy);
+    lossy.request = async (path, options) => {
+      const data = await realRequest(path, options);
+      return options?.method === "POST" ? data : data;
+    };
+    lossy.state.plugins = [];
+    const original = lossy.request;
+    lossy.request = async (path, options = {}) => {
+      const out = await original(path, options);
+      if (options.method === "POST") lossy.state.plugins = [];
+      return out;
+    };
+    await assert.rejects(
+      stageAppPlugins({ client: lossy, apiRoot, appId: "5", rawConfig: { add: [B] }, limits: limits([B]) }),
+      /Plug-in read-back failed/u,
+    );
+  }
+
+  // authorization record binding
+  {
+    const cfg = validateViewsConfig(viewsRaw);
+    const record = buildAuthorizationRecord({
+      operation: "views.stage", project: "demo", tenantOrigin: "https://t.example.invalid", environment: "test",
+      appId: "5", approvalReference: "chat", viewsConfig: viewsRaw, removedViews: [], now: Date.parse("2026-12-03T00:00:00Z"),
+    });
+    assert.equal(record.operation, "views.stage");
+    assert.equal(record.limits.configSha256, stageSha(JSON.stringify(cfg)));
+    assert.deepEqual(record.limits.viewNames, ["Mine"]);
+    const pr = buildAuthorizationRecord({
+      operation: "app-plugins.stage", project: "demo", tenantOrigin: "https://t.example.invalid", environment: "test",
+      appId: "5", approvalReference: "chat", pluginsConfig: { add: ["b".repeat(32), "a".repeat(32)] },
+    });
+    assert.deepEqual(pr.limits.pluginIds, ["a".repeat(32), "b".repeat(32)]);
+    const rr = buildAuthorizationRecord({
+      operation: "reports.stage", project: "demo", tenantOrigin: "https://t.example.invalid", environment: "test",
+      appId: "5", approvalReference: "chat", reportsConfig: reportRaw, removedReports: ["Old"],
+    });
+    assert.deepEqual(rr.limits.reportNames, ["ByDue"]);
+    assert.deepEqual(rr.limits.removedReports, ["Old"]);
+  }
+  console.log("Views/reports/plug-ins staging helper tests passed.");
+}

@@ -50,6 +50,15 @@ be deleted, so never send a guessed or partial workflow definition. Use
 the shared `process:stage` command and
 `skills/ke-engineer-leba/references/process-management.md`.
 
+Views, reports (graphs) and App plug-ins are a confirmed MCP capability gap
+(the published server has no tool for them). The guarded Kit helper is the
+approved channel after the user approves the exact change: `views:stage`,
+`reports:stage` and `plugins:stage`, each bound to a hash-checked authorization
+record. These replace whole sets on the Kintone side, so the helpers merge and
+gate removals; plug-in settings and plug-in removal are not available in REST
+and need the plug-in/App settings UI. Never write an unguarded project-local
+REST script for them. See `skills/ke-engineer-leba/references/views-reports-plugins.md`.
+
 Kintone `preview` REST endpoints edit or read pre-live App settings. They do
 not provide a preview URL or a runtime form where records and JavaScript can be
 tested. Verify the pending configuration before deployment, obtain explicit
