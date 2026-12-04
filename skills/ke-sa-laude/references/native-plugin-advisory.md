@@ -50,7 +50,7 @@ Các lựa chọn dưới đây là gợi ý KE; chi tiết trang nguồn nằm 
 | Sinh mã hoặc ghép khóa | Auto-Numbering / Text Connect | Tránh vòng phụ thuộc đầu ra hai plugin. Không hứa số liên tục tuyệt đối; Text Connect không dùng field trong table. |
 | Tính ngày và công thức linh hoạt | Date Calculation / Calculate and Fill | Date Calculation không hỗ trợ table và thay đổi Calculated không kích hoạt ngay. Calculate and Fill chỉ cập nhật Lookup qua nút tính ở list. |
 | Form dài | Layout standard / Multi-Tab | Multi-Tab cần các Space ID mốc và ranh giới tab; tab không phải quyền truy cập. |
-| Lịch, tiến độ, trạng thái dạng thẻ | Calendar / Gantt Chart / Kanban / Stage Visualizer | Calendar xung đột Conditional Format; Gantt/Kanban/Stage không mobile. Stage dropdown không mặc nhiên là Process Management. |
+| Lịch, tiến độ, trạng thái dạng thẻ | Calendar / Gantt Chart / Kanban / Stage Visualizer | Calendar xung đột Conditional Format; Gantt/Kanban/Stage không mobile. Stage Visualizer cần Blank space + field Drop-down/Radio, không đọc được Status Process Management nên không dùng để hiển thị tiến độ workflow (verified live 2026-12-04, v1.0.0). |
 | Tìm một phần chuỗi | Partial Field Search | Cần field chứa dữ liệu tìm kiếm và backfill record cũ; việc bật tìm kiếm có thể kèm bulk ghi dữ liệu. |
 | Xem/tải attachment | PDF Preview / Media Player / Bulk Download Attachment | PDF Preview không hiện e-signature; bulk download giới hạn 1 GB. Media Player Guest cần đối chiếu version vì manual và trang giới thiệu mâu thuẫn. |
 

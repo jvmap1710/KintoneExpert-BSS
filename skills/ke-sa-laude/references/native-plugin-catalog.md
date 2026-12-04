@@ -89,7 +89,7 @@ ghi Mobile: Yes.
 | [Gantt Chart](https://www.kintone.com/en-sea/features/plugins/gantt-chart/) | Trực quan task/project theo thời gian dưới dạng Gantt. | Không | Có | Field ngày/progress và khả năng dependency thực tế. Phần giải thích Gantt chung không chứng minh có auto-scheduling. |
 | [Kanban](https://www.kintone.com/en-sea/features/plugins/kanban/) | Card theo category/status, kéo thả sắp xếp, tag màu và mở record detail. | Không | Có | Kéo thả thay đổi field nào, có phải Process Management action không, quyền và rule transition. |
 | [Multi-Tab](https://www.kintone.com/en-sea/features/plugins/multi-tab/) | Chia form/detail thành tab; dùng ở create/edit/detail, chọn tab đầu hoặc tab vừa xem làm mặc định. | Có | Có | Field bắt buộc nằm tab khác, mobile layout, tương tác với Field Group và rule hiện/ẩn. |
-| [Stage Visualizer](https://www.kintone.com/en-sea/features/plugins/stage-visualizer/) | Hiển thị Stage; click bước đổi dropdown; chỉ định field cần điền khi đổi stage. | Không | Có | Stage dropdown không mặc nhiên là Process Management status hoặc quyền duyệt. |
+| [Stage Visualizer](https://www.kintone.com/en-sea/features/plugins/stage-visualizer/) | Hiển thị Stage; click bước đổi dropdown; chỉ định field cần điền khi đổi stage. | Không | Có | Điều kiện bắt buộc: (1) field Blank space trên form để vẽ hình; (2) "Stage field" phải là Drop-down hoặc Radio button. Plugin **không đọc được field Status của Process Management** nên **không phải công cụ hiển thị trạng thái workflow**; muốn dùng với workflow phải có thêm Drop-down/Radio đồng bộ thủ công hoặc bằng JS, tức nhân đôi Status. Không chứng minh quyền duyệt. Đã xác minh live 2026-12-04 (v1.0.0, id lcldoblogngbjifmlocbpblieegcpbdc). |
 
 ## Tệp đính kèm — 3 plugin
 
@@ -128,8 +128,9 @@ custom JS/integration khi đáp ứng tốt hơn hoặc plugin không phù hợp
 
 Mỗi link trong bảng là trang chi tiết đã đọc. Auto-Numbering, Conditional Table
 Summation và Process Management Required Fields chuyển hướng sang Oceania.
-Trang Stage Visualizer SEA không tải được; dùng trang US chính thức, ghi nhận
-khác biệt vùng và kiểm tra lại gói áp dụng cho tenant trước khi cài.
+Trang Stage Visualizer SEA tải được (verified live 2026-12-04, v1.0.0); trang là
+form thu thông tin và đồng ý điều khoản trước khi tới link tải. Kiểm tra lại
+gói áp dụng cho tenant trước khi cài.
 Một số trang có video nhưng nội dung video/manual/gói tải chưa được kiểm chứng
 trong lần tổng hợp này. Tên plugin không phải plugin ID; không tự suy ID từ URL.
 

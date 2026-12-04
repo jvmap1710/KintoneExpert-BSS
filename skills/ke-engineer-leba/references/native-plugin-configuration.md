@@ -98,6 +98,8 @@ Chọn field làm cột trạng thái, tiêu đề/chi tiết thẻ và cách đ
 
 Cấu hình field trạng thái/quy trình và mapping field hiển thị trong hộp thoại theo manual. Field mapping xác định field nào được đưa vào dialog, không tự biến các field thành bắt buộc. Manual có thể cho phép dropdown hoặc radio làm trạng thái/đầu vào; đừng giới hạn assumptions ở dropdown. Nguồn: Stage Visualizer Plug-in Tutorial, v1.0.0, pp. 10–13. Kiểm thử gợi ý: thử từng giá trị status và mở dialog với field rỗng/đã điền; xác nhận hiển thị, mapping và việc bắt buộc riêng biệt. Chưa kiểm thử runtime.
 
+Trước khi gắn plugin, kiểm tra App đã có (1) field Blank space (Element ID) để vẽ hình và (2) field Drop-down hoặc Radio button làm "Stage field"; plugin không chọn được field Status của Process Management. Nếu thiếu Blank space thì đó là thay đổi form, cần approval theo quy trình thay đổi trước khi thêm. Không tự thêm Drop-down/Radio đồng bộ Status khi chưa được duyệt. Không tương thích mobile; hỗ trợ guest space. Verified live 2026-12-04 (v1.0.0, id lcldoblogngbjifmlocbpblieegcpbdc).
+
 ## Bulk Download Attachment
 
 Chọn các Attachment fields được đưa vào tải xuống, có thể bật hộp thoại chọn file và chọn field làm tên thư mục record. Tên file đính kèm gốc được giữ theo manual; tổng kích thước tải hàng loạt không vượt 1 GB. Không tương thích mobile hoặc Guest. Nguồn: Bulk Download Attachment Plug-in Tutorial, v5.5.0, pp. 10–18. Kiểm thử gợi ý: tải từ view có nhiều record, bỏ chọn một file trong dialog và kiểm tra cấu trúc thư mục/tổng dung lượng; giới hạn người chạy theo nhu cầu dữ liệu.
