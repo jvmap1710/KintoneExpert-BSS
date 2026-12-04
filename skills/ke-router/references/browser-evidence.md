@@ -17,6 +17,16 @@ claim depends on what a user can actually see or do in Kintone: form content,
 labels, layout, validation, lookup behavior, action visibility, workflow,
 runtime JavaScript, responsive behavior, or a final deployed result.
 
+## Browser retry budget
+
+After 3 failed attempts to locate or operate a control or page (element not
+found, click had no effect, navigation or evaluate returning nothing useful),
+stop. Take one screenshot of the current state and report BLOCKED with what was
+tried (page, selectors/snapshot refs, outcome of each attempt) and what is
+needed to continue. Do not loop navigate/evaluate/retry beyond the budget, and
+do not switch to another channel to work around the block. A new, different
+user instruction resets the budget.
+
 ## Playwright operating contract
 
 1. Confirm the target project, environment, App ID/link, account role, and

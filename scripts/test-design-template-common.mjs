@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { readZip, stripNamespaces } from './lib/xlsx-reader.mjs';
-export async function check(file, sheets, required) {
+export async function check(file, sheets, required, marker = 'VÍ DỤ GIẢ LẬP') {
  const b=await readFile(new URL(`../skills/ke-document-writer/assets/${file}`,import.meta.url));
  const entries=new Map([...readZip(b)].map(([name,raw])=>[name,stripNamespaces(raw.toString())]));
  const wb=entries.get('xl/workbook.xml');
@@ -13,6 +13,6 @@ export async function check(file, sheets, required) {
   assert(!/<f(?:\s|>)/.test(xml),'No executable formulas');
  }
  for(const term of required)assert(all.includes(term),`Missing ${term}`);
- assert(all.includes('VÍ DỤ GIẢ LẬP'),'Sample label');
+ assert(all.includes(marker),'Sample label');
  console.log(`PASS: ${file}, sheet structure, synthetic content, no executable/embedded customer material`);
 }

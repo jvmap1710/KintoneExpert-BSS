@@ -47,11 +47,26 @@ the validated config, `{views|reports, removeViews|removeReports}`), the exact
 `viewNames`/`reportNames` being added or updated, and the exact
 `removedViews`/`removedReports` (empty unless the user approved deleting them).
 For `app-plugins.stage`, it binds `configSha256` and the exact `pluginIds`.
+For `app-acl.stage`, `field-acl.stage` and `record-acl.stage`, `limits` binds
+`configSha256` (SHA-256 of the canonical config `{kind, rights, remove}`: the
+normalized flat entries in config order plus the sorted removal keys), the ordered
+entry keys (`entities` for App; `rights` for field and record, as
+`<fieldCode or filterCond>|<TYPE>:<code>`), their `placements` (per entry: `null` = default,
+`"top"` or `"before:<key>"`; the final order is derived from these and the pre-live baseline, and
+the helper refuses any body that differs from that order), the exact removals (`removedEntities` for
+App; `removedRights` for field and record) and `broadenedEveryone` (empty unless the
+user explicitly approved giving `GROUP everyone` more edit/delete/manage access).
+See `permission-workbook-intake.md` section 6a.
 See `views-reports-plugins.md`.
 Use `guestSpace: null` for a normal App or its string ID for a Guest
 Space. The record's operation is exactly one of `app-customization.stage`,
-`process-management.stage`, `views.stage`, `reports.stage` or
-`app-plugins.stage`.
+`process-management.stage`, `views.stage`, `reports.stage`,
+`app-plugins.stage`, `app-acl.stage`, `field-acl.stage` or `record-acl.stage`.
+
+ACL stage commands (`app-acl:stage`, `field-acl:stage`, `record-acl:stage`) additionally
+take `--config <path>` and `--allow-removals` (needed whenever the config removes entries;
+the removals must also be in the config so they are bound into the authorization).
+They use the running account's login name (`KINTONE_USERNAME`) to protect its App management.
 
 Invoke the corresponding stage command with `--project <slug>`,
 `--environment <environment>`, `--app <id>`, and
@@ -67,8 +82,9 @@ After the user's chat approval, run
 `npm --prefix platform/ke-kintone-mcp run authorize:write -- --operation <op> --project <slug> --environment <env> --app <id> --approval-reference "<ref>"`
 plus `--config <path>` (process) or `--file <path> [--target mobile] [--replace-existing]`
 (customization), or `--config <path>` for `views.stage` / `reports.stage` /
-`app-plugins.stage`. Extra flags: `--removed-states` and `--removed-actions-json`
+`app-plugins.stage` / `app-acl.stage` / `field-acl.stage` / `record-acl.stage`. Extra flags: `--removed-states` and `--removed-actions-json`
 (process), `--removed-views-json` (views), `--removed-reports-json` (reports),
+`--broaden-everyone-json` (ACL; JSON array of the approved Everyone-broadening tokens),
 `--guest-space`, `--valid-hours`, `--name`. It computes the exact hashes/limits, writes the file without
 overwriting, and re-loads it through the same validation the stage commands use.
 For process and views it also does a best-effort read-only GET of the pre-live

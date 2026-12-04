@@ -75,7 +75,11 @@ deployment.
 
 ## Permissions Excel
 
-Use `assets/KE-BA-Permissions-Template-vi.xlsx` for new permission workbooks and
+Use `assets/KE-BA-Permissions-Template-vi.xlsx` (Vietnamese notes/examples) or
+`assets/KE-BA-Permissions-Template-en.xlsx` (English notes/examples; same sheets
+and headers, rebuilt with
+`node skills/ke-document-writer/scripts/build-design-templates.mjs permissions <new.xlsx> --lang en`)
+by the chosen document language for new permission workbooks and
 `../ke-engineer-leba/references/permission-workbook-intake.md` for interpretation.
 Preserve App/Record/Field separation, typed recipients, protected fields and
 O/X legend. Include separate Groups (group/parent declarations) and Users

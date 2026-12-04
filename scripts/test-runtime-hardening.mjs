@@ -809,6 +809,321 @@ try {
     );
   }
 
+  // --- App / field / record ACL (mocked fetch): merge, guard, hash, read-back
+  {
+    const acl = await import("../platform/ke-kintone-mcp/scripts/lib/acl-stage.mjs");
+    const E = (type, code) => ({ type, code });
+    const appEntry = (entity, o = {}) => ({
+      entity, appEditable: false, recordViewable: false, recordAddable: false, recordEditable: false,
+      recordDeletable: false, recordImportable: false, recordExportable: false, includeSubs: false, ...o,
+    });
+    const allApp = { appEditable: true, recordViewable: true, recordAddable: true, recordEditable: true, recordDeletable: true, recordImportable: true, recordExportable: true };
+    const creator = appEntry(E("CREATOR", null), allApp);
+    const me = appEntry(E("USER", "fixture-user"), { appEditable: true, recordViewable: true });
+    const everyone = appEntry(E("GROUP", "everyone"), { recordViewable: true, recordAddable: true });
+    const staff = appEntry(E("GROUP", "staff"), { recordViewable: true });
+    const appBase = () => ({ revision: "7", rights: [structuredClone(creator), structuredClone(me), structuredClone(everyone), structuredClone(staff)] });
+    const fieldBase = () => ({
+      revision: "3",
+      rights: [
+        { code: "Amount", entities: [{ entity: E("GROUP", "staff"), accessibility: "READ", includeSubs: false }] },
+        { code: "Notes", entities: [{ entity: E("GROUP", "staff"), accessibility: "WRITE", includeSubs: false }] },
+      ],
+    });
+    const recBase = () => ({
+      revision: "4",
+      rights: [
+        { filterCond: 'Status = "Open"', entities: [{ entity: E("GROUP", "staff"), viewable: true, editable: true, deletable: false, includeSubs: false }] },
+        { filterCond: "", entities: [{ entity: E("GROUP", "staff"), viewable: true, editable: false, deletable: false, includeSubs: false }] },
+      ],
+    });
+    const form = { Amount: { type: "NUMBER" }, Notes: { type: "MULTI_LINE_TEXT" } };
+
+    const harness = async (kind, baseline, config, { limits, broaden = [], allowRemovals = false, afterPut } = {}) => {
+      const spec = acl.ACL_KINDS[kind];
+      const state = structuredClone(baseline);
+      const puts = [];
+      const gets = [];
+      const context = await loadApproval(
+        approvalRecord({ operation: spec.operation, limits: limits ?? acl.buildAclLimits(kind, config, { broadenedEveryone: broaden }) }),
+      );
+      const client = createKintoneRestClient({
+        env,
+        mutationContext: context,
+        maxReadRetries: 0,
+        fetchImpl: async (url, options) => {
+          if (options.method === "GET") {
+            gets.push(`${url.pathname}${url.search}`);
+            return url.pathname.endsWith("/form/fields.json") ? response({ properties: form }) : response(state);
+          }
+          const body = JSON.parse(options.body);
+          puts.push({ path: url.pathname, body });
+          state.rights = afterPut ? afterPut(body.rights) : body.rights;
+          state.revision = String(Number(state.revision) + 1);
+          return response({ revision: state.revision });
+        },
+      });
+      const run = () =>
+        acl.stageAcl({ client, apiRoot: "/k/v1", appId, kind, rawConfig: config, limits: context.limits, allowRemovals, actingUser: env.KINTONE_USERNAME });
+      // Direct guarded PUT of the merge result (bypasses the stage pre-checks so the guard itself is exercised).
+      const guardedPut = async (body) => {
+        await client.request(`/k/v1/preview/${spec.segment}.json?app=${appId}`);
+        return client.request(`/k/v1/preview/${spec.segment}.json`, { method: "PUT", body: { app: appId, revision: baseline.revision, rights: body } });
+      };
+      const mergedRights = (cfg = config) => acl.mergeAcl(kind, baseline.rights, acl.validateAclConfig(kind, cfg)).rights;
+      return { run, client, state, puts, gets, context, guardedPut, mergedRights };
+    };
+
+    // 1. merge preservation, order, revision, read-back, endpoint path (no lang), authorization hash (app)
+    const appConfig = { rights: [appEntry(E("GROUP", "reviewers"), { recordViewable: true, recordEditable: true }), appEntry(E("GROUP", "staff"), { recordViewable: true, recordAddable: true })] };
+    let h = await harness("app", appBase(), appConfig);
+    const summary = await h.run();
+    assert.equal(summary.verified, true);
+    assert.deepEqual(summary.added, ["GROUP:reviewers"]);
+    assert.deepEqual(summary.updated, ["GROUP:staff"]);
+    assert.deepEqual(summary.preserved, ["CREATOR:", "USER:fixture-user", "GROUP:everyone"]);
+    assert.equal(summary.revision, "8");
+    assert.equal(h.puts.length, 1, "exactly one PUT");
+    assert.equal(h.puts[0].path, "/k/v1/preview/app/acl.json");
+    assert.equal(h.puts[0].body.revision, "7", "PUT carries the baseline revision");
+    assert.deepEqual(h.gets, ["/k/v1/preview/app/acl.json?app=47", "/k/v1/preview/app/acl.json?app=47"], "baseline read then read-back, no lang");
+    for (const original of appBase().rights.filter((r) => r.entity.code !== "staff")) {
+      assert.deepEqual(h.state.rights.find((r) => r.entity.code === original.entity.code), original, "unlisted entries preserved unchanged");
+    }
+    // default placement: the new restrictive-or-not entry goes immediately before GROUP everyone, never after it
+    assert.deepEqual(h.state.rights.map((r) => r.entity.code), [null, "fixture-user", "reviewers", "everyone", "staff"]);
+    assert.equal(h.state.rights[4].recordAddable, true);
+    assert.deepEqual(summary.placed, [{ key: "GROUP:reviewers", placement: "default: immediately before GROUP everyone" }]);
+    assert.deepEqual(summary.finalOrder, ["CREATOR:", "USER:fixture-user", "GROUP:reviewers", "GROUP:everyone", "GROUP:staff"]);
+    assert.match(summary.placementRule, /immediately before GROUP everyone/u);
+    const parsedApp = acl.validateAclConfig("app", appConfig);
+    assert.equal(h.context.limits.configSha256, sha256(JSON.stringify({ kind: "app", rights: parsedApp.items, placements: [{ entity: null, rule: null }, { entity: null, rule: null }], remove: [] })));
+    assert.deepEqual(h.context.limits.entities, ["GROUP:reviewers", "GROUP:staff"]);
+    // a config that differs from the approved hash is refused before any PUT
+    h = await harness("app", appBase(), { rights: [appEntry(E("GROUP", "reviewers"), { recordViewable: true })] }, { limits: acl.buildAclLimits("app", appConfig) });
+    await assert.rejects(h.run(), /user-approved authorization hash/u);
+    assert.equal(h.puts.length, 0);
+    // read-back mismatch is reported without leaking entries
+    h = await harness("app", appBase(), appConfig, { afterPut: (rights) => rights.slice(0, -1) });
+    await assert.rejects(h.run(), (error) => /read-back failed/u.test(error.message) && !/reviewers/u.test(error.message));
+    // stale revision / no baseline read at the guard
+    h = await harness("app", appBase(), appConfig);
+    await h.client.request(`/k/v1/preview/app/acl.json?app=${appId}`);
+    await assert.rejects(
+      h.client.request("/k/v1/preview/app/acl.json", { method: "PUT", body: { app: appId, revision: "6", rights: h.mergedRights() } }),
+      /current read-back revision/u,
+    );
+    h = await harness("app", appBase(), appConfig);
+    await assert.rejects(
+      h.client.request("/k/v1/preview/app/acl.json", { method: "PUT", body: { app: appId, revision: "7", rights: h.mergedRights() } }),
+      /pre-live app ACL read first/u,
+    );
+    // the wrong operation cannot reach the ACL endpoints, nor can another App
+    await assert.rejects(
+      createKintoneRestClient({ env, mutationContext: await loadApproval(approvalRecord()), fetchImpl: async () => { throw new Error("must not send"); } })
+        .request("/k/v1/preview/app/acl.json", { method: "PUT", body: { app: appId, revision: "7", rights: [] } }),
+      /outside the explicit app\/operation/u,
+    );
+    h = await harness("app", appBase(), appConfig);
+    await assert.rejects(
+      h.client.request("/k/v1/preview/app/acl.json", { method: "PUT", body: { app: "999", revision: "7", rights: h.mergedRights() } }),
+      /outside the explicit app\/operation/u,
+    );
+
+    // 2. management loss
+    h = await harness("app", appBase(), { rights: [appEntry(E("USER", "fixture-user"), { recordViewable: true })] });
+    await assert.rejects(h.run(), /drops App management for the running account/u);
+    assert.equal(h.puts.length, 0);
+    await assert.rejects(h.guardedPut(h.mergedRights()), /drops App management for the running account/u);
+    const noDirect = () => ({ revision: "2", rights: [structuredClone(creator), structuredClone(staff)] });
+    h = await harness("app", noDirect(), { rights: [appEntry(E("CREATOR", null), { recordViewable: true })] });
+    await assert.rejects(h.run(), /leaves no entity with App management/u);
+    await assert.rejects(h.guardedPut(h.mergedRights()), /leaves no entity with App management/u);
+    const swapConfig = { rights: [appEntry(E("GROUP", "admins"), { appEditable: true })], remove: [E("CREATOR", null)] };
+    h = await harness("app", noDirect(), swapConfig, { allowRemovals: true });
+    await assert.rejects(h.run(), /removes every existing App-management entry/u);
+    await assert.rejects(h.guardedPut(h.mergedRights()), /removes every existing App-management entry/u);
+    h = await harness("app", noDirect(), { rights: [appEntry(E("GROUP", "admins"), { appEditable: true })] });
+    assert.equal((await h.run()).verified, true, "keeping an existing management entry while adding another is allowed");
+
+    // 3. Everyone broadening (app, field, record)
+    const widen = { rights: [appEntry(E("GROUP", "everyone"), { recordViewable: true, recordAddable: true, recordEditable: true })] };
+    h = await harness("app", appBase(), widen);
+    await assert.rejects(h.run(), /broaden Everyone.*recordEditable/u);
+    await assert.rejects(h.guardedPut(h.mergedRights()), /broaden Everyone/u);
+    assert.equal(h.puts.length, 0);
+    h = await harness("app", appBase(), widen, { broaden: ["recordEditable"] });
+    assert.equal((await h.run()).verified, true, "listed broadening is allowed");
+    const fieldWrite = { rights: [{ code: "Amount", entities: [{ entity: E("GROUP", "everyone"), accessibility: "WRITE" }] }] };
+    h = await harness("field", fieldBase(), fieldWrite);
+    await assert.rejects(h.run(), /broaden Everyone.*Amount:WRITE/u);
+    await assert.rejects(h.guardedPut(h.mergedRights()), /broaden Everyone/u);
+    h = await harness("field", fieldBase(), fieldWrite, { broaden: ["Amount:WRITE"] });
+    const fieldSummary = await h.run();
+    assert.equal(fieldSummary.verified, true);
+    assert.equal(h.puts[0].path, "/k/v1/preview/field/acl.json");
+    assert.deepEqual(h.gets.at(-1), "/k/v1/preview/field/acl.json?app=47");
+    assert.deepEqual(h.state.rights.map((r) => [r.code, r.entities.map((e) => `${e.entity.code}:${e.accessibility}`)]), [
+      ["Amount", ["staff:READ", "everyone:WRITE"]],
+      ["Notes", ["staff:WRITE"]],
+    ]);
+    const recEveryone = { rights: [{ filterCond: "", entities: [{ entity: E("GROUP", "everyone"), viewable: true, editable: true }] }] };
+    h = await harness("record", recBase(), recEveryone);
+    await assert.rejects(h.run(), /broaden Everyone/u);
+    await assert.rejects(h.guardedPut(h.mergedRights()), /broaden Everyone/u);
+    h = await harness("record", recBase(), recEveryone, { broaden: [":editable"] });
+    assert.equal((await h.run()).verified, true);
+
+    // 4. removal gate
+    const removal = { rights: [appEntry(E("GROUP", "reviewers"), { recordViewable: true })], remove: [E("GROUP", "staff")] };
+    h = await harness("app", appBase(), removal);
+    await assert.rejects(h.run(), /without --allow-removals/u);
+    assert.equal(h.puts.length, 0);
+    h = await harness("app", appBase(), removal, { allowRemovals: true });
+    const removalSummary = await h.run();
+    assert.deepEqual(removalSummary.removed, ["GROUP:staff"]);
+    assert.deepEqual(h.state.rights.map((r) => r.entity.code), [null, "fixture-user", "reviewers", "everyone"]);
+    // removal not listed in the authorization is refused by the stage and by the guard
+    h = await harness("app", appBase(), removal, { limits: acl.buildAclLimits("app", { rights: removal.rights }), allowRemovals: true });
+    await assert.rejects(h.run(), /ACL configuration does not match|removedEntities/u);
+    await assert.rejects(h.guardedPut(h.mergedRights()), /authorized removedEntities/u);
+    assert.throws(() => acl.validateAclConfig("app", { remove: [E("GROUP", "nobody")] }) && acl.mergeAcl("app", appBase().rights, acl.validateAclConfig("app", { remove: [E("GROUP", "nobody")] })), /does not exist in the pre-live/u);
+    const fieldRemoval = { remove: [{ code: "Notes", entity: E("GROUP", "staff") }] };
+    h = await harness("field", fieldBase(), fieldRemoval);
+    await assert.rejects(h.run(), /without --allow-removals/u);
+    h = await harness("field", fieldBase(), fieldRemoval, { allowRemovals: true });
+    assert.deepEqual((await h.run()).removed, ["Notes|GROUP:staff"]);
+    assert.deepEqual(h.state.rights.map((r) => r.code), ["Amount"]);
+    await assert.rejects(
+      (await harness("field", fieldBase(), { rights: [{ code: "Missing", entities: [{ entity: E("GROUP", "staff"), accessibility: "READ" }] }] })).run(),
+      /does not exist in the pre-live App: Missing/u,
+    );
+
+    // record: rule order is preserved, new rules append, entities merge inside an existing rule
+    const recConfig = {
+      rights: [
+        { filterCond: 'Status = "Closed"', entities: [{ entity: E("GROUP", "staff"), viewable: true }] },
+        { filterCond: 'Status = "Open"', entities: [{ entity: E("USER", "alice"), viewable: true, editable: true }] },
+      ],
+    };
+    h = await harness("record", recBase(), recConfig);
+    const recSummary = await h.run();
+    assert.equal(recSummary.verified, true);
+    assert.equal(h.puts[0].path, "/k/v1/preview/record/acl.json");
+    assert.deepEqual(h.state.rights.map((r) => [r.filterCond, r.entities.map((e) => e.entity.code)]), [
+      ['Status = "Open"', ["staff", "alice"]],
+      ["", ["staff"]],
+      ['Status = "Closed"', ["staff"]],
+    ]);
+    assert.deepEqual(recSummary.preserved, ['Status = "Open"|GROUP:staff', "|GROUP:staff"]);
+    await assert.rejects(
+      harness("record", recBase(), { rights: [{ filterCond: 'Status = "Open', entities: [{ entity: E("GROUP", "staff"), viewable: true }] }] }),
+      /unbalanced quotes/u,
+    );
+
+    // 4b. ordering: first matching entry wins, so a new no-access entry must sit above Everyone
+    const linh = { rights: [appEntry(E("USER", "huyen.linh"), {})] }; // no access at all
+    h = await harness("app", appBase(), linh);
+    const linhSummary = await h.run();
+    const order = h.state.rights.map((r) => r.entity.code);
+    assert.ok(order.indexOf("huyen.linh") < order.indexOf("everyone"), "no-access entry is before everyone");
+    assert.equal(order.indexOf("huyen.linh") + 1, order.indexOf("everyone"), "immediately before everyone");
+    assert.deepEqual(linhSummary.placed, [{ key: "USER:huyen.linh", placement: "default: immediately before GROUP everyone" }]);
+    // the guard refuses the append-after-everyone shape for an authorization that uses default placement
+    h = await harness("app", appBase(), linh);
+    const appended = [...appBase().rights, appEntry(E("USER", "huyen.linh"), {})];
+    await assert.rejects(h.guardedPut(appended), /order or grouping differs/u);
+    // explicit positions: top and before an entity
+    h = await harness("app", appBase(), { rights: [{ ...appEntry(E("USER", "top.user"), {}), position: "top" }, { ...appEntry(E("USER", "pre.staff"), {}), before: E("GROUP", "staff") }] });
+    const posSummary = await h.run();
+    assert.deepEqual(h.state.rights.map((r) => r.entity.code), ["top.user", null, "fixture-user", "everyone", "pre.staff", "staff"]);
+    assert.deepEqual(posSummary.placed.map((p) => p.placement), ["top", "before:GROUP:staff"]);
+    // placement is part of the hash/limits: the same entry with another placement is a different approval
+    assert.notEqual(
+      acl.buildAclLimits("app", linh).configSha256,
+      acl.buildAclLimits("app", { rights: [{ ...appEntry(E("USER", "huyen.linh"), {}), position: "top" }] }).configSha256,
+    );
+    assert.deepEqual(acl.buildAclLimits("app", linh).placements, [{ entity: null, rule: null }]);
+    h = await harness("app", appBase(), { rights: [{ ...appEntry(E("USER", "huyen.linh"), {}), position: "top" }] }, { limits: acl.buildAclLimits("app", linh) });
+    await assert.rejects(h.run(), /user-approved authorization hash/u);
+    // existing entries cannot be reordered: neither by the helper nor by a hand-made body
+    h = await harness("app", appBase(), { rights: [{ ...appEntry(E("GROUP", "staff"), { recordViewable: true }), position: "top" }] });
+    await assert.rejects(h.run(), /already exists and keeps its position/u);
+    h = await harness("app", appBase(), linh);
+    const reordered = h.mergedRights();
+    [reordered[0], reordered[1]] = [reordered[1], reordered[0]];
+    await assert.rejects(h.guardedPut(reordered), /order or grouping differs/u);
+    // before an entity that is not there is rejected
+    h = await harness("app", appBase(), { rights: [{ ...appEntry(E("USER", "x.user"), {}), before: E("GROUP", "ghost") }] });
+    await assert.rejects(h.run(), /not in the same list/u);
+    // both before and position
+    assert.throws(() => acl.validateAclConfig("app", { rights: [{ ...appEntry(E("USER", "x"), {}), before: E("GROUP", "staff"), position: "top" }] }), /either before or position/u);
+    // field: entity defaults to before everyone inside the same field; other fields untouched
+    const fieldEveryone = () => ({
+      revision: "3",
+      rights: [{ code: "Amount", entities: [{ entity: E("GROUP", "staff"), accessibility: "READ", includeSubs: false }, { entity: E("GROUP", "everyone"), accessibility: "READ", includeSubs: false }] }, ...fieldBase().rights.slice(1)],
+    });
+    h = await harness("field", fieldEveryone(), { rights: [{ code: "Amount", entities: [{ entity: E("USER", "huyen.linh"), accessibility: "NONE" }] }] });
+    await h.run();
+    assert.deepEqual(h.state.rights[0].entities.map((e) => e.entity.code), ["staff", "huyen.linh", "everyone"]);
+    assert.deepEqual(h.state.rights[1], fieldBase().rights[1]);
+    // record: new rule is appended by default, placed on top or before another rule only when the config says so; entities go before everyone
+    const recWithEveryone = () => ({
+      revision: "4",
+      rights: [
+        { filterCond: 'Status = "Open"', entities: [{ entity: E("GROUP", "staff"), viewable: true, editable: true, deletable: false, includeSubs: false }, { entity: E("GROUP", "everyone"), viewable: true, editable: false, deletable: false, includeSubs: false }] },
+        { filterCond: "", entities: [{ entity: E("GROUP", "everyone"), viewable: true, editable: false, deletable: false, includeSubs: false }] },
+      ],
+    });
+    const newRule = (extra = {}) => ({ filterCond: 'Dept = "HR"', ...extra, entities: [{ entity: E("USER", "huyen.linh"), viewable: false }] });
+    h = await harness("record", recWithEveryone(), { rights: [newRule()] });
+    await h.run();
+    assert.deepEqual(h.state.rights.map((r) => r.filterCond), ['Status = "Open"', "", 'Dept = "HR"'], "new rule appended by default");
+    h = await harness("record", recWithEveryone(), { rights: [newRule({ position: "top" })] });
+    await h.run();
+    assert.deepEqual(h.state.rights.map((r) => r.filterCond), ['Dept = "HR"', 'Status = "Open"', ""]);
+    h = await harness("record", recWithEveryone(), { rights: [newRule({ before: "" })] });
+    await h.run();
+    assert.deepEqual(h.state.rights.map((r) => r.filterCond), ['Status = "Open"', 'Dept = "HR"', ""]);
+    h = await harness("record", recWithEveryone(), { rights: [{ filterCond: 'Status = "Open"', entities: [{ entity: E("USER", "huyen.linh"), viewable: false }] }] });
+    await h.run();
+    assert.deepEqual(h.state.rights[0].entities.map((e) => e.entity.code), ["staff", "huyen.linh", "everyone"]);
+    h = await harness("record", recWithEveryone(), { rights: [{ filterCond: 'Status = "Open"', position: "top", entities: [{ entity: E("USER", "huyen.linh"), viewable: false }] }] });
+    await assert.rejects(h.run(), /only applies to a new rule/u);
+
+    // 5. authorization hash binding for all three kinds: a body that differs from the approved config is refused
+    const cases = {
+      app: [appBase(), { rights: [appEntry(E("GROUP", "staff"), { recordViewable: true })] }, { rights: [appEntry(E("GROUP", "staff"), { recordViewable: true, recordEditable: true })] }],
+      field: [fieldBase(), { rights: [{ code: "Amount", entities: [{ entity: E("GROUP", "staff"), accessibility: "READ" }] }] }, { rights: [{ code: "Amount", entities: [{ entity: E("GROUP", "staff"), accessibility: "NONE" }] }] }],
+      record: [recBase(), { rights: [{ filterCond: "", entities: [{ entity: E("GROUP", "staff"), viewable: true }] }] }, { rights: [{ filterCond: "", entities: [{ entity: E("GROUP", "staff"), viewable: false }] }] }],
+    };
+    for (const [kind, [baseline, approved, other]] of Object.entries(cases)) {
+      const spec = acl.ACL_KINDS[kind];
+      const limits = acl.buildAclLimits(kind, approved);
+      assert.match(limits.configSha256, /^[a-f0-9]{64}$/u);
+      assert.notEqual(limits.configSha256, acl.buildAclLimits(kind, other).configSha256, `${kind} hash changes with the config`);
+      assert.deepEqual(limits.broadenedEveryone, []);
+      h = await harness(kind, baseline, approved);
+      assert.equal((await h.run()).verified, true, `${kind} approved config stages and verifies`);
+      h = await harness(kind, baseline, other, { limits });
+      await assert.rejects(h.run(), /user-approved authorization hash/u);
+      await assert.rejects(h.guardedPut(h.mergedRights(other)), /authorized configuration hash/u);
+      assert.equal(h.puts.length, 0);
+      // malformed limits are rejected at load time
+      await assert.rejects(
+        loadApproval(approvalRecord({ operation: spec.operation, limits: { configSha256: "x" } })),
+        /ACL authorization limits/u,
+      );
+      // an entry outside the authorized keys cannot be altered
+      h = await harness(kind, baseline, approved);
+      const tampered = structuredClone(h.mergedRights());
+      if (kind === "app") tampered[0].recordViewable = false;
+      else if (kind === "field") tampered[1].entities[0].accessibility = "NONE";
+      else tampered[0].entities[0].viewable = false;
+      await assert.rejects(h.guardedPut(tampered), /outside the authorized entries/u);
+    }
+  }
+
   assert.throws(
     () =>
       createKintoneRestClient({

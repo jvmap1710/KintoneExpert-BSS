@@ -28,7 +28,8 @@ tổng hợp, gồm cả business rule liên App. Không cần một sheet cho m
 Nhắn “Cho tôi mẫu Structure v3” để tạo bản làm việc trong project.
 Workflow/Business Rules vẫn dùng workbook riêng bên dưới. Permissions hiện có
 [hướng dẫn đọc/config ma trận BA](skills/ke-engineer-leba/references/permission-workbook-intake.md),
-và [template Permissions](skills/ke-document-writer/assets/KE-BA-Permissions-Template-vi.xlsx).
+và template Permissions ([vi](skills/ke-document-writer/assets/KE-BA-Permissions-Template-vi.xlsx),
+[en](skills/ke-document-writer/assets/KE-BA-Permissions-Template-en.xlsx)).
 Cả ba workbook là mẫu chuẩn; ví dụ giả lập chỉ hướng dẫn cách điền, không phải
 nghiệp vụ/quyền mặc định. Tạo bản sao trong project trước khi điền; xóa sample
 khi cần mẫu trống. BA xác nhận bản điền thực tế trước khi giao cấu hình.

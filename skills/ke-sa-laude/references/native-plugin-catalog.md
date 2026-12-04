@@ -3,7 +3,10 @@
 Đối chiếu nguồn: **2026-11-18**. Phạm vi: **30 plugin** được liệt kê trên
 [Native Kintone Plug-ins SEA](https://www.kintone.com/en-sea/features/plugins/),
 không phải toàn bộ marketplace hoặc plugin đối tác trên thế giới.
-Trang catalog giới thiệu đây là plugin miễn phí do đội Kintone xây dựng.
+Cả 30 slug trong bảng dưới đã được đối chiếu với trang index chính thức
+(2026-12-04); link trang chính thức của mỗi plugin có dạng
+`https://www.kintone.com/en-sea/features/plugins/<slug>/`, nơi có mô tả, manual
+và form tải. Trang catalog giới thiệu đây là plugin miễn phí do đội Kintone xây dựng.
 Kiểm tra lại điều khoản tải/sử dụng và phiên bản khi lựa chọn; miễn phí không
 đồng nghĩa được đóng gói lại ZIP vào repo hoặc không cần bảo trì.
 
@@ -59,9 +62,9 @@ ghi Mobile: Yes.
 
 | Plugin / nguồn chi tiết | Khả năng được mô tả | Mobile | Guest | Cần kiểm tra trước khi chốt |
 | --- | --- | --- | --- | --- |
-| [Auto-Numbering](https://www.kintone.com/en-oceania/features/plugins/auto-numbering/) | Sinh số/định danh khi tạo record, reset theo ngày/tháng/năm; có thể cấm trùng. | Có | Có | Tạo đồng thời, khoảng trống số, reset/timezone, import/API và phạm vi duy nhất. Không hứa đánh số liên tục tuyệt đối. |
+| [Auto-Numbering](https://www.kintone.com/en-sea/features/plugins/auto-numbering/) | Sinh số/định danh khi tạo record, reset theo ngày/tháng/năm; có thể cấm trùng. | Có | Có | Tạo đồng thời, khoảng trống số, reset/timezone, import/API và phạm vi duy nhất. Không hứa đánh số liên tục tuyệt đối. |
 | [Calculate and Fill](https://www.kintone.com/en-sea/features/plugins/calculate-and-fill/) | Tính text/number/date linh hoạt, dùng ngày giờ hiện tại, min/max giữa field hoặc trong bảng; hỗ trợ bulk calculation update. | Có | Có | Hàm thực có, thứ tự tính, kiểu đích, rounding/timezone và tác động bulk update. |
-| [Conditional Table Summation](https://www.kintone.com/en-oceania/features/plugins/conditional-table-summation/) | Cộng giá trị bảng theo điều kiện ở cùng dòng bảng. | Có | Có | Điều kiện nhiều cột, dòng trống, số âm và trigger tính lại. |
+| [Conditional Table Summation](https://www.kintone.com/en-sea/features/plugins/conditional-table-summation/) | Cộng giá trị bảng theo điều kiện ở cùng dòng bảng. | Có | Có | Điều kiện nhiều cột, dòng trống, số âm và trigger tính lại. |
 | [Date Calculation](https://www.kintone.com/en-sea/features/plugins/date-calculation/) | Tính Date/Date and Time rồi ghi vào field ngày giờ để dùng với reminder. | Có | Có | Đơn vị, timezone, ngày nghỉ/lịch làm việc và trigger; không mặc định có business-day calendar. |
 | [Duplicate Record Number](https://www.kintone.com/en-sea/features/plugins/duplicate-record-number/) | Copy Record Number vào Text/Number để sử dụng tiếp trong tính toán. | Có | Một phần: không bulk update record cũ | Thời điểm có Record Number, backfill record cũ và khác biệt với Auto-Numbering. |
 | [Recalculation](https://www.kintone.com/en-sea/features/plugins/recalculation/) | Refresh Calculated/Text auto-calculation khi đổi công thức; đồng thời refresh lookup. | Không | Có | Phạm vi cập nhật, ảnh hưởng lookup ngoài công thức và khả năng phục hồi. |
@@ -74,7 +77,7 @@ ghi Mobile: Yes.
 | [Conditional Field Control](https://www.kintone.com/en-sea/features/plugins/conditional-field-control/) | Theo điều kiện field: cho sửa/khóa, hiện/ẩn hoặc bắt buộc nhập field. | Có | Có | Event, field type, nhiều rule xung đột, hành vi API/import; không dùng thay phân quyền field. |
 | [Data Transfer](https://www.kintone.com/en-sea/features/plugins/data-transfer/) | Tạo/cập nhật record ở App đích khi điều kiện nguồn thỏa; hỗ trợ record→record và dòng bảng→nhiều record. | Có | Không | Trigger cụ thể, khóa upsert, chống tạo trùng/vòng lặp, quyền đích, lỗi một phần và retry. Không mặc định là đồng bộ hai chiều. |
 | [Process Management History](https://www.kintone.com/en-sea/features/plugins/process-management-history/) | Ghi lịch sử status vào bảng trong record để xem và xuất CSV. | Có | Có | Có ghi nhận các đường đổi status API/bulk không; quyền sửa bảng lịch sử. Không mặc định là audit log bất biến. |
-| [Process Management Required Fields](https://www.kintone.com/en-oceania/features/plugins/process-management-required-fields/) | Yêu cầu field đáp ứng điều kiện trước khi tiến hành Process Management; hiển thị lỗi nếu chưa đạt. | Có | Có | Mapping status/action, kiểu field, thông báo và đường chuyển qua API; không suy ra chặn mọi kênh ghi. |
+| [Process Management Required Fields](https://www.kintone.com/en-sea/features/plugins/process-management-required-fields/) | Yêu cầu field đáp ứng điều kiện trước khi tiến hành Process Management; hiển thị lỗi nếu chưa đạt. | Có | Có | Mapping status/action, kiểu field, thông báo và đường chuyển qua API; không suy ra chặn mọi kênh ghi. |
 | [Bulk Status Update](https://www.kintone.com/en-sea/features/plugins/bulk-status-update/) | Nút ở list để chuyển hàng loạt các record được chọn có cùng status; có tùy chọn hiển thị history trong bảng. | Không | Có | Quyền/assignee từng record, action hợp lệ, field bắt buộc và lỗi một phần. Bulk test cần phạm vi record được duyệt. |
 
 ## Giao diện và trực quan hóa — 6 plugin
@@ -86,7 +89,7 @@ ghi Mobile: Yes.
 | [Gantt Chart](https://www.kintone.com/en-sea/features/plugins/gantt-chart/) | Trực quan task/project theo thời gian dưới dạng Gantt. | Không | Có | Field ngày/progress và khả năng dependency thực tế. Phần giải thích Gantt chung không chứng minh có auto-scheduling. |
 | [Kanban](https://www.kintone.com/en-sea/features/plugins/kanban/) | Card theo category/status, kéo thả sắp xếp, tag màu và mở record detail. | Không | Có | Kéo thả thay đổi field nào, có phải Process Management action không, quyền và rule transition. |
 | [Multi-Tab](https://www.kintone.com/en-sea/features/plugins/multi-tab/) | Chia form/detail thành tab; dùng ở create/edit/detail, chọn tab đầu hoặc tab vừa xem làm mặc định. | Có | Có | Field bắt buộc nằm tab khác, mobile layout, tương tác với Field Group và rule hiện/ẩn. |
-| [Stage Visualizer](https://www.kintone.com/en-us/features/plugins/stage-visualizer/) | Hiển thị Stage; click bước đổi dropdown; chỉ định field cần điền khi đổi stage. | Không | Có | Stage dropdown không mặc nhiên là Process Management status hoặc quyền duyệt. |
+| [Stage Visualizer](https://www.kintone.com/en-sea/features/plugins/stage-visualizer/) | Hiển thị Stage; click bước đổi dropdown; chỉ định field cần điền khi đổi stage. | Không | Có | Stage dropdown không mặc nhiên là Process Management status hoặc quyền duyệt. |
 
 ## Tệp đính kèm — 3 plugin
 

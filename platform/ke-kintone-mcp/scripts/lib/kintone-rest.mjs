@@ -9,6 +9,7 @@ import {
   assertReportsMutation,
   assertViewsMutation,
 } from "./app-settings-stage.mjs";
+import { ACL_KINDS, aclKindForOperation, assertAclMutation, validateAclLimits } from "./acl-stage.mjs";
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../");
 const packageEnvPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.env");
@@ -366,6 +367,13 @@ function validateLimits(authorization, expectedOperation) {
       !limits.pluginIds.every((id) => /^[a-z]{32}$/u.test(id))
     ) {
       throw new Error("Plug-in authorization limits must bind configSha256 and pluginIds.");
+    }
+  } else if (aclKindForOperation(expectedOperation)) {
+    const kind = aclKindForOperation(expectedOperation);
+    if (!validateAclLimits(kind, limits)) {
+      throw new Error(
+        `${kind[0].toUpperCase()}${kind.slice(1)} ACL authorization limits must bind configSha256, ${ACL_KINDS[kind].limitsList}, ${ACL_KINDS[kind].limitsRemoved} and broadenedEveryone.`,
+      );
     }
   } else {
     throw new Error("Unsupported mutation operation.");
@@ -791,7 +799,7 @@ function expectedCustomizationUpdate({ context, state, body }) {
   }
 }
 
-async function authorizeMutation({ context, endpoint, method, body }) {
+async function authorizeMutation({ context, endpoint, method, body, actingUser }) {
   const state = context && mutationContexts.get(context);
   if (!state) {
     throw new Error(
@@ -853,14 +861,20 @@ async function authorizeMutation({ context, endpoint, method, body }) {
   }
 
   const settingsEndpoint = {
-    "views.stage": ["PUT", "views", assertViewsMutation],
-    "reports.stage": ["PUT", "reports", assertReportsMutation],
-    "app-plugins.stage": ["POST", "plugins", assertPluginsMutation],
+    "views.stage": ["PUT", "app/views", assertViewsMutation],
+    "reports.stage": ["PUT", "app/reports", assertReportsMutation],
+    "app-plugins.stage": ["POST", "app/plugins", assertPluginsMutation],
+    ...Object.fromEntries(
+      Object.entries(ACL_KINDS).map(([kind, spec]) => [
+        spec.operation,
+        ["PUT", spec.segment, (args) => assertAclMutation({ kind, actingUser, ...args })],
+      ]),
+    ),
   }[context.operation];
   if (
     settingsEndpoint &&
     method === settingsEndpoint[0] &&
-    endpoint.pathname === `${apiRoot}/preview/app/${settingsEndpoint[1]}.json` &&
+    endpoint.pathname === `${apiRoot}/preview/${settingsEndpoint[1]}.json` &&
     body?.app !== undefined &&
     String(body.app) === context.app
   ) {
@@ -965,6 +979,7 @@ export function createKintoneRestClient({
             endpoint,
             method: normalizedMethod,
             body,
+            actingUser: env.KINTONE_USERNAME,
           });
 
       for (const [name] of Object.entries(headers)) {
@@ -1097,17 +1112,21 @@ export function createKintoneRestClient({
               };
             }
           }
-          const settingsFile = { "views.stage": "views", "reports.stage": "reports" }[
-            mutationContext?.operation
-          ];
+          const aclSpec = ACL_KINDS[aclKindForOperation(mutationContext?.operation)];
+          const settingsFile = aclSpec
+            ? { segment: aclSpec.segment, lang: false }
+            : (() => {
+                const name = { "views.stage": "views", "reports.stage": "reports" }[mutationContext?.operation];
+                return name ? { segment: `app/${name}`, lang: true } : null;
+              })();
           if (
             normalizedMethod === "GET" &&
             settingsFile &&
             endpoint.pathname ===
-              `${mutationContext.guestSpace ? `/k/guest/${mutationContext.guestSpace}/v1` : "/k/v1"}/preview/app/${settingsFile}.json` &&
+              `${mutationContext.guestSpace ? `/k/guest/${mutationContext.guestSpace}/v1` : "/k/v1"}/preview/${settingsFile.segment}.json` &&
             endpoint.searchParams.getAll("app").length === 1 &&
             endpoint.searchParams.get("app") === mutationContext.app &&
-            endpoint.searchParams.get("lang") === "default" &&
+            (settingsFile.lang ? endpoint.searchParams.get("lang") === "default" : !endpoint.searchParams.has("lang")) &&
             [...endpoint.searchParams.keys()].every((key) => key === "app" || key === "lang")
           ) {
             const state = mutationContexts.get(mutationContext);

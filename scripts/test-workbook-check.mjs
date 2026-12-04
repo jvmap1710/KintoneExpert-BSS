@@ -12,9 +12,9 @@ import { buildExtract, validateOutPath, writeExtract } from './workbook-read.mjs
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const assets = path.join(root, 'skills/ke-document-writer/assets');
-const files = { workflow: 'KE-BA-Workflow-BusinessRules-Template-vi.xlsx', structure: 'KE-BA-Structure-Template-v3.xlsx', permissions: 'KE-BA-Permissions-Template-vi.xlsx', workflowEn: 'KE-BA-Workflow-BusinessRules-Template-en.xlsx' };
+const files = { workflow: 'KE-BA-Workflow-BusinessRules-Template-vi.xlsx', structure: 'KE-BA-Structure-Template-v3.xlsx', permissions: 'KE-BA-Permissions-Template-vi.xlsx', workflowEn: 'KE-BA-Workflow-BusinessRules-Template-en.xlsx', permissionsEn: 'KE-BA-Permissions-Template-en.xlsx' };
 const load = type => readXlsx(path.join(assets, files[type]));
-const checkType = type => (type === 'workflowEn' ? 'workflow' : type);
+const checkType = type => ({ workflowEn: 'workflow', permissionsEn: 'permissions' })[type] ?? type;
 const sheet = (m, name) => m.sheets.find(s => s.name === name);
 const put = (m, s, ref, value, styleIndex = 0) => sheet(m, s).cells.set(ref, { value, styleIndex });
 const has = (findings, code, severity) => findings.some(f => f.code === code && (!severity || f.severity === severity));
@@ -235,6 +235,46 @@ const runPerm = (m, o = {}) => [...checkCommon(m, 'permissions'), ...checkPermis
   const stdout = spawnSync(process.execPath, [path.join(root, 'scripts/workbook-read.mjs'), '--type', 'structure', path.join(assets, files.structure)], { encoding: 'utf8' });
   assert.equal(stdout.status, 0); assert.equal(JSON.parse(stdout.stdout).type, 'structure');
 }
+// --- English Permissions template and in-data-area note rows
+{
+  const en = await load('permissionsEn'), vi = await load('permissions');
+  assert.deepEqual(en.sheets.map(s => s.name), vi.sheets.map(s => s.name), 'same sheets and same (English) headers in both languages');
+  const headersOf = m => m.sheets.map(s => [...s.cells].filter(([r]) => /^[A-Z]+1$/u.test(r)).map(([, c]) => c.value).join('|'));
+  assert.deepEqual(headersOf(en), headersOf(vi), 'identical header sets are accepted for both languages');
+  const enFindings = runPerm(en);
+  assert.equal(summarize(enFindings).errors, 0, JSON.stringify(enFindings));
+  expect(enFindings, 'SAMPLE_ROWS', 'warning'); // the English marker "SYNTHETIC EXAMPLE" is recognised as sample content
+  assert.equal(has(runPerm(en, { allowSample: true }), 'SAMPLE_ROWS', 'info'), true);
+  const x = buildExtract(en, 'permissions', 'en.xlsx');
+  assert.deepEqual([x.groups.length, x.users.length, x.apps.length, x.records.length, x.fields.length], [3, 2, 2, 2, 2]);
+  assert.equal(x.apps[0].principal, 'Sample processing group');
+  assert.equal(x.records[0].condition, 'Status = Draft');
+
+  // The merged note rows (Groups/Users row 7, Apps/Records/Fields row 6) sit inside the data area: skipped explicitly, never data rows.
+  for (const model of [vi, en]) {
+    const e = buildExtract(model, 'permissions', 'x.xlsx');
+    assert.deepEqual(['Groups', 'Users', 'Apps', 'Records', 'Fields'].map(n => e.notes[n]?.length), [1, 1, 1, 1, 1]);
+    assert.deepEqual(['Groups', 'Users', 'Apps', 'Records', 'Fields'].map(n => e.notes[n][0].ref), ['A7', 'A7', 'A6', 'A6', 'A6']);
+    assert.equal(e.apps.length, 2); assert.equal(e.fields.length, 2); assert.equal(e.groups.length, 3);
+  }
+  // Rows added by the BA below a note row are still read; the note row itself is not.
+  const added = await load('permissionsEn');
+  put(added, 'Apps', 'A7', 'Demo'); put(added, 'Apps', 'B7', 'Sample Request'); put(added, 'Apps', 'C7', 'Group'); put(added, 'Apps', 'D7', 'Sample readers group'); put(added, 'Apps', 'E7', 'O');
+  const addedExtract = buildExtract(added, 'permissions', 'added.xlsx');
+  assert.equal(addedExtract.apps.length, 3); assert.equal(addedExtract.apps[2].source.row, 7); assert.equal(addedExtract.notes.Apps.length, 1);
+  // A BA who unmerges the note keeps working: a lone long text in column A is still a note, not a data row or a legend error.
+  const unmerged = await load('permissionsEn');
+  sheet(unmerged, 'Apps').merges = []; sheet(unmerged, 'Groups').merges = [];
+  const unmergedExtract = buildExtract(unmerged, 'permissions', 'unmerged.xlsx');
+  assert.equal(unmergedExtract.apps.length, 2); assert.equal(unmergedExtract.groups.length, 3);
+  assert.equal(unmergedExtract.notes.Apps[0].ref, 'A6'); assert.equal(unmergedExtract.notes.Groups[0].ref, 'A7');
+  const unmergedFindings = runPerm(unmerged);
+  assert.equal(summarize(unmergedFindings).errors, 0, JSON.stringify(unmergedFindings));
+  // A short lone value in column A is still data (not mistaken for a note).
+  const shortRow = await load('permissionsEn'); put(shortRow, 'Apps', 'A8', 'Demo');
+  assert.equal(buildExtract(shortRow, 'permissions', 's.xlsx').apps.length, 3);
+}
+
 console.log('PASS: workbook:check (workflow strict; structure/permissions lenient) and workbook:read extraction, merge inheritance and private/ output guard.');
 
 // --- English workflow template: same structure, accepted by checker, parser and diff

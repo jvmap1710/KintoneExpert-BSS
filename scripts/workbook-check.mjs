@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readXlsx, cellText, splitRef, ref, usedRange } from './lib/xlsx-reader.mjs';
 import {
-  SAMPLE_MARKER, norm, findSheet, parsePermissions, parseStructure, PERM_SHEETS, PERM_MATRIX, PERM_REQUIRED,
+  SAMPLE_MARKER, hasSampleMarker, norm, findSheet, parsePermissions, parseStructure, PERM_SHEETS, PERM_MATRIX, PERM_REQUIRED,
   STRUCT_SHEETS, STRUCT_HEADERS, STRUCT_KEY_HEADERS, CODELESS_TYPES, readTable,
 } from './lib/workbook-parse.mjs';
 
@@ -64,7 +64,7 @@ export function checkWorkflow(model, { allowSample = false, returned = false } =
   const isWorkflow = isWorkflowSheet;
   if (!model.sheets.some(s => /huong ?dan|guide|instruction/iu.test(plain(s.name)) && !isWorkflow(s))) add(soft, 'NO_GUIDANCE_SHEET', 'The guidance sheet (for example 01_HuongDan) is missing. Copy the packaged template instead of rebuilding the workbook.');
   for (const s of model.sheets) {
-    const a1 = cellText(s, 'A1'), isSample = a1.includes(SAMPLE_MARKER) || /vi ?du|gia ?lap|sample/iu.test(plain(s.name));
+    const a1 = cellText(s, 'A1'), isSample = hasSampleMarker(a1) || /vi ?du|gia ?lap|sample/iu.test(plain(s.name));
     if (!isWorkflow(s)) {
       if (/business ?rules?|quy ?tac/iu.test(plain(s.name))) add('error', 'SEPARATE_BUSINESS_RULES_SHEET', `Sheet "${s.name}" looks like a separate Business Rules sheet. Business rules belong in column F of the relevant workflow row.`, s.name);
       else if (!/huong ?dan|guide|instruction/iu.test(plain(s.name))) add('warning', 'UNRECOGNIZED_SHEET', `Sheet "${s.name}" is neither the guidance sheet nor a workflow sheet with the packaged headers. Confirm whether it belongs in this workbook.`, s.name);
@@ -200,8 +200,8 @@ function addMergeInfo(parsed, add, permissions = false) {
 }
 function addSampleFindings(model, add, allowSample) {
   const hits = [];
-  for (const s of model.sheets) for (const [r, c] of s.cells) if (String(c.value).includes(SAMPLE_MARKER)) hits.push(`${s.name}!${r}`);
-  if (hits.length) add(allowSample ? 'info' : 'warning', 'SAMPLE_ROWS', `${hits.length} synthetic sample cell(s) ("${SAMPLE_MARKER}") remain, first at ${hits.slice(0, 4).join(', ')}. Ask the BA to remove the example rows or confirm they are not policy.`, hits[0].split('!')[0], hits[0].split('!')[1]);
+  for (const s of model.sheets) for (const [r, c] of s.cells) if (hasSampleMarker(c.value)) hits.push(`${s.name}!${r}`);
+  if (hits.length) add(allowSample ? 'info' : 'warning', 'SAMPLE_ROWS', `${hits.length} synthetic sample cell(s) ("${SAMPLE_MARKER}" / "SYNTHETIC EXAMPLE") remain, first at ${hits.slice(0, 4).join(', ')}. Ask the BA to remove the example rows or confirm they are not policy.`, hits[0].split('!')[0], hits[0].split('!')[1]);
 }
 
 export const CHECKS = { workflow: checkWorkflow, structure: checkStructure, permissions: checkPermissions };
@@ -218,7 +218,7 @@ const rowKey = v => `${norm(v[3]).toLowerCase()}|${norm(v[1]).toLowerCase()}`;
 export function workflowRows(model) {
   const out = {};
   for (const s of model.sheets) {
-    if (!isWorkflowSheet(s) || cellText(s, 'A1').includes(SAMPLE_MARKER) || /vi ?du|gia ?lap|sample/iu.test(plain(s.name))) continue;
+    if (!isWorkflowSheet(s) || hasSampleMarker(cellText(s, 'A1')) || /vi ?du|gia ?lap|sample/iu.test(plain(s.name))) continue;
     const rows = [], { maxRow } = usedRange(s);
     for (let r = WORKFLOW_HEADER_ROW + 1; r <= maxRow; r++) {
       const values = Array.from({ length: 8 }, (_, i) => cellText(s, ref(i + 1, r)));

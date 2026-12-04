@@ -3,7 +3,8 @@
 ## Scope and ownership
 
 For a new BA permission workbook, use the canonical
-`../../ke-document-writer/assets/KE-BA-Permissions-Template-vi.xlsx` with App,
+`../../ke-document-writer/assets/KE-BA-Permissions-Template-vi.xlsx` (or the English
+`KE-BA-Permissions-Template-en.xlsx`; both use the same sheets and headers) with App,
 Record and Field levels. Its small labelled synthetic examples illustrate
 entry conventions only, not a default access policy. Remove example values
 for blank intake and require BA-confirmed project rules before configuration.
@@ -182,6 +183,17 @@ same display name remain different identities. Resolve dynamic selection fields
 to the actual field/type, not one user's current value. Include subsidiary
 departments only when the policy specifies that scope; never silently broaden it.
 
+**Where codes come from.** A user, group or organization code comes from the
+user's own input (the workbook's code columns, or a code the user types in
+chat) or from a read-only lookup. The lookup is
+`npm --prefix platform/ke-kintone-mcp run users:find -- --name <text> [--type user|group|organization]`
+(GET `/v1/users.json`, `/v1/groups.json`, `/v1/organizations.json`; it
+returns only code, name and validity, matches case-insensitively on the name or
+code, and shows at most 20 matches). It is a cybozu user API that needs a
+user-management administrator login: on HTTP 403 the helper says so and the
+next step is to ask the user for the exact codes. Never guess a code and never
+treat a display-name match as unique without confirming it.
+
 If no unique match exists, ask only for the missing identity/choice. Do not
 enumerate unrelated users or Apps, create accounts/groups, or change organization
 membership under permission-configuration approval. Evaluate comments about
@@ -213,9 +225,63 @@ Follow AGENTS.md "Channel priority: MCP → REST → Playwright". A policy
 restriction or unloaded tool is not a capability gap and does not authorize
 REST/UI workarounds; a genuine MCP gap goes to the guarded REST helper.
 
+## 6a. Configure the three layers with the Kit helpers
+
+Kintone MCP has no permission tools, so permissions use the second channel
+(AGENTS.md "Channel priority"): guarded REST helpers. The REST endpoints are
+`/k/v1/app/acl.json`, `/k/v1/field/acl.json` and `/k/v1/record/acl.json`
+(live) and `/k/v1/preview/app/acl.json`, `/k/v1/preview/field/acl.json` and
+`/k/v1/preview/record/acl.json` (pre-live; note that field and record ACL are
+NOT under `preview/app/`). Each PUT replaces the whole `rights` array; the
+helpers read the pre-live baseline, merge, and preserve unlisted entries.
+
+1. Read first (no authorization needed):
+   `npm --prefix platform/ke-kintone-mcp run acl:read -- --app <id> --kind app|field|record --preview`
+   (drop `--preview` to read the live settings). Note the `revision`.
+2. Write a config JSON under the project (entries to add or replace):
+   - App: `{"rights":[{"entity":{"type":"GROUP","code":"<code>"},"recordViewable":true,"recordAddable":true,"recordEditable":false,"recordDeletable":false,"appEditable":false,"recordImportable":false,"recordExportable":false,"includeSubs":false}],"remove":[{"type":"GROUP","code":"<code>"}]}`
+     Entity types: USER, GROUP, ORGANIZATION, CREATOR (no code). Omitted flags are false.
+   - Field: `{"rights":[{"code":"<fieldCode>","entities":[{"entity":{"type":"GROUP","code":"<code>"},"accessibility":"READ|WRITE|NONE","includeSubs":false}]}],"remove":[{"code":"<fieldCode>","entity":{"type":"GROUP","code":"<code>"}}]}`
+   - Record: `{"rights":[{"filterCond":"Status = \"Open\"","entities":[{"entity":{"type":"GROUP","code":"<code>"},"viewable":true,"editable":false,"deletable":false,"includeSubs":false}]}],"remove":[{"filterCond":"...","entity":{...}}]}`
+     (`"filterCond": ""` = all records). Rule order matters: existing rules keep
+     their position, new rules are appended in config order; reordering is not supported.
+   The merge key is the entity (app), field code plus entity (field), or
+   filterCond plus entity (record). Every unlisted baseline entry is preserved unchanged.
+   **Ordering (first matching entry wins).** Existing entries keep their relative order and
+   the helper refuses any reordering of them. A NEW entry (App entity, entity inside a field
+   or record rule) is inserted immediately before `GROUP everyone` when that entry exists in
+   the same list, otherwise appended, so a restrictive entry never ends up below Everyone.
+   Override per new entry with `"position": "top"` or `"before": {"type":"GROUP","code":"<code>"}`
+   (an entity in the same list). A new record rule is appended unless the rule carries
+   `"position": "top"` or `"before": "<filterCond of another rule>"`. The stage output reports
+   each placement (`placed`) and the `finalOrder`.
+3. After the user approves the exact change, create the authorization:
+   `npm --prefix platform/ke-kintone-mcp run authorize:write -- --operation app-acl.stage|field-acl.stage|record-acl.stage --project <slug> --environment <env> --app <id> --approval-reference "<ref>" --config <file>`
+   Add `--broaden-everyone-json '["recordEditable"]'` only when the user explicitly approved
+   giving Everyone more edit/delete/manage access (tokens: `appEditable`,
+   `recordEditable`, `recordDeletable` for App; `<fieldCode>:WRITE` for field;
+   `<filterCond>:editable|deletable` for record).
+4. Stage: `npm --prefix platform/ke-kintone-mcp run app-acl:stage|field-acl:stage|record-acl:stage -- --project <slug> --environment <env> --app <id> --authorization <file> --config <file> [--allow-removals]`.
+   Removals need to be in the config `remove` list (which binds them into the
+   authorization as `removedEntities` / `removedRights`) and the
+   `--allow-removals` flag. The helper refuses: an App ACL result with no
+   App-management (`appEditable`) entity; dropping the running account's management
+   (resolved by its login name = user code; if it has no direct entry, at least one
+   existing management entry must be kept); broadening Everyone (`GROUP everyone`)
+   to edit/delete/manage unless listed in the authorization; a stale revision; and any
+   body that differs from the approved hash. It reads back after the write and
+   verifies the revision and every entry.
+5. Deploy through the Kintone MCP (separate approval); the helpers never deploy.
+
+**Workflow assignees are not ACL.** Who may act on a process status (assignees of
+Process Management) is configured with `process:stage` (see `process-management.md`).
+Do not model assignees through the App/record/field ACL helpers, and do not assume
+record-edit permission lets someone take an action.
+
 ## 7. Verify the result, including denied access
 
-- Read staged ACLs back and compare principals, conditions, priorities, flags,
+- Read staged ACLs back with `acl:read --kind app|field|record --preview` (and without
+  `--preview` after deployment) and compare principals, conditions, priorities, flags,
   field targets and department scope against the accepted interpretation, not
   just the count of rules. Check for accidental management-access loss and
   unintended grants before requesting deploy approval.

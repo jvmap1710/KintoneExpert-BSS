@@ -81,7 +81,11 @@ material scope before proceeding.
 
 For gated downloads, ask the current Kit user for the information required by
 the actual official form (for example name, work email, company, Kintone
-subdomain and customer/trial status). Do not use the Kit author's personal
+subdomain and customer/trial status). Ask in ONE plain chat message that lists
+exactly the fields the form requires, the recipient (the vendor form's
+operator) and the purpose (downloading the named plug-in(s)); the user answers
+in the same chat. Never use a multi-field dialog, popup or form-style prompt:
+it can close while the user is typing and lose the input. Do not use the Kit author's personal
 details, a sample profile or information from another user/project. Ask only
 for missing values if this user has already supplied and confirmed them for
 the current download scope. Show the recipient, purpose and selected plugins,

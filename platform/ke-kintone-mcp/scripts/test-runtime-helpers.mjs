@@ -705,3 +705,48 @@ import {
   );
   console.log("F23-F27 helper tests passed.");
 }
+
+// --- ACL read helpers, identity lookup and authorization records (mocked client, no network) ---
+{
+  const { readAcl, findIdentities } = await import("./lib/read-app-settings.mjs");
+  const calls = [];
+  const fake = (payload) => ({ request: async (path, options) => { calls.push({ path, options }); return payload; } });
+  const live = await readAcl({ client: fake({ revision: 5, rights: [{ entity: { type: "CREATOR", code: null } }] }), kind: "app", appId: "5" });
+  assert.equal(calls.at(-1).path, "/k/v1/app/acl.json?app=5");
+  assert.equal(calls.at(-1).options, undefined);
+  assert.deepEqual([live.source, live.revision, live.count], ["live", "5", 1]);
+  await readAcl({ client: fake({ revision: "1", rights: [] }), kind: "field", appId: "5", preview: true });
+  assert.equal(calls.at(-1).path, "/k/v1/preview/field/acl.json?app=5");
+  await readAcl({ client: fake({ revision: "1", rights: [] }), kind: "record", appId: "5", preview: true, guestSpaceId: "2" });
+  assert.equal(calls.at(-1).path, "/k/guest/2/v1/preview/record/acl.json?app=5");
+  await assert.rejects(readAcl({ client: fake({}), kind: "nope", appId: "5" }), /--kind/u);
+  await assert.rejects(readAcl({ client: fake({}), kind: "app", appId: "x" }), /positive integer/u);
+
+  const users = [
+    { code: "a.nguyen", name: "An Nguyen", valid: true, email: "secret@example.invalid" },
+    { code: "b.tran", name: "Binh Tran", valid: false },
+  ];
+  const found = await findIdentities({ client: fake({ users }), name: "nguyen" });
+  assert.deepEqual(found.matches, [{ code: "a.nguyen", name: "An Nguyen", valid: true }]);
+  assert.doesNotMatch(JSON.stringify(found), /secret@example/u);
+  assert.match(calls.at(-1).path, /^\/v1\/users\.json\?size=100&offset=0$/u);
+  assert.equal((await findIdentities({ client: fake({ groups: [{ code: "ops", name: "Operations" }] }), type: "group", name: "ops" })).matches[0].code, "ops");
+  await assert.rejects(findIdentities({ client: fake({}), name: "a" }), /at least 2 characters/u);
+  await assert.rejects(
+    findIdentities({ client: { request: async () => { throw Object.assign(new Error("denied"), { status: 403 }); } }, name: "an" }),
+    /HTTP 403.*administrator.*Ask the user/u,
+  );
+
+  const record = buildAuthorizationRecord({
+    operation: "field-acl.stage", project: "p", tenantOrigin: "https://t.example.invalid", environment: "test", appId: "5",
+    approvalReference: "ref", aclConfig: { rights: [{ code: "Amount", entities: [{ entity: { type: "GROUP", code: "staff" }, accessibility: "READ" }] }] },
+    broadenedEveryone: ["Amount:WRITE"],
+  });
+  assert.equal(record.operation, "field-acl.stage");
+  assert.deepEqual(record.limits.rights, ["Amount|GROUP:staff"]);
+  assert.deepEqual(record.limits.removedRights, []);
+  assert.deepEqual(record.limits.broadenedEveryone, ["Amount:WRITE"]);
+  assert.match(record.limits.configSha256, /^[a-f0-9]{64}$/u);
+  assert.throws(() => buildAuthorizationRecord({ operation: "acl.stage", project: "p", tenantOrigin: "https://t.example.invalid", environment: "test", appId: "5", approvalReference: "r" }), /app-acl\.stage/u);
+  console.log("ACL read/identity/authorization helper tests passed.");
+}

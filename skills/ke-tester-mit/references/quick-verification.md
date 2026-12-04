@@ -27,6 +27,15 @@ Mít then:
    helpers (no authorization, GET only): `npm --prefix platform/ke-kintone-mcp run
    <views:read|reports:read|plugins:read> -- --app <APP_ID>` (live; add `--preview`
    for staged, undeployed settings) and compare names, types, indexes and IDs.
+   To verify permissions (App, field, record ACL), read them back with
+   `npm --prefix platform/ke-kintone-mcp run acl:read -- --app <APP_ID> --kind app|field|record`
+   (add `--preview` for staged, undeployed settings) and compare entities, flags,
+   field codes, filterCond order and revision with the approved config; also check
+   that App management is still held and Everyone was not broadened. This is
+   configuration-level evidence only. Effective access for a given user needs a
+   sign-in as that user (the user signs in manually in the isolated browser), and
+   testing allowed and denied operations; without such an identity, report that
+   effective-access check as BLOCKED, never PASS.
    Plug-in rule checklist: confirm each rule's target fields can actually
    trigger it (e.g. `required` flag or other static constraint on the target
    field does not make the rule a no-op); if unsure, report a design question

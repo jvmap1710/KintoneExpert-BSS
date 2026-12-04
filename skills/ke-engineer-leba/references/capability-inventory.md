@@ -79,6 +79,12 @@ them with this channel in the inventory instead of `UNRESOLVED`:
 | App views (list/calendar/custom) | 2 | Kit REST helper | `views:stage` / `views.stage` | `views-reports-plugins.md` |
 | Reports (graphs) | 2 | Kit REST helper | `reports:stage` / `reports.stage` | `views-reports-plugins.md` |
 | Add App plug-ins | 2 | Kit REST helper | `plugins:stage` / `app-plugins.stage` | `views-reports-plugins.md` |
+| App permissions (who may view/add/edit/delete/manage/import/export) | 2 | Kit REST helper | `app-acl:stage` / `app-acl.stage` | `permission-workbook-intake.md` section 6a |
+| Field permissions (READ/WRITE/NONE per field and entity) | 2 | Kit REST helper | `field-acl:stage` / `field-acl.stage` | `permission-workbook-intake.md` section 6a |
+| Record permissions (ordered filterCond rules) | 2 | Kit REST helper | `record-acl:stage` / `record-acl.stage` | `permission-workbook-intake.md` section 6a |
+| Read App / field / record permissions (live or pre-live) | 2 | Kit REST helper, read-only, no authorization | `acl:read --kind app\|field\|record` (`--preview` for pre-live) | `permission-workbook-intake.md` section 6a |
+| Look up user / group / organization codes | 2 | Kit REST helper, read-only, cybozu user API (needs a user-management administrator; 403 is reported) | `users:find --name <text> [--type user\|group\|organization]` | `permission-workbook-intake.md` section 5 |
+| Workflow assignees (Process Management) | 2 | Kit REST helper | `process:stage` / `process-management.stage` (not the ACL helpers) | `process-management.md` |
 | Read views / reports / App plug-ins (IDs, order) | 2 | Kit REST helper, read-only, no authorization | `views:read`, `reports:read`, `plugins:read` (`--preview` for pre-live) | `views-reports-plugins.md` |
 | Plug-in needed for a requirement | 2 then 3 | `plugins:installed` check, then `plugins:stage` + browser configuration; if not installed, the approved-plan download/install flow (ask the user for form details and consent) | `plugins:installed`, `plugins:stage` | `plugin-installation.md`, `native-plugin-configuration.md` |
 | Plug-in settings, plug-in removal | 3 | Plug-in settings UI via Playwright (browser writes follow the same approval scope) | none (REST cannot do it) | `views-reports-plugins.md` |

@@ -3,6 +3,9 @@
 import { cellText, splitRef, ref, usedRange } from './xlsx-reader.mjs';
 
 export const SAMPLE_MARKER = 'VÍ DỤ GIẢ LẬP';
+// English twins of the sample label (English Permissions template: "SYNTHETIC EXAMPLE"; English Workflow template: "SYNTHETIC SAMPLE").
+export const SAMPLE_MARKERS = [SAMPLE_MARKER, 'SYNTHETIC EXAMPLE', 'SYNTHETIC SAMPLE'];
+export const hasSampleMarker = text => SAMPLE_MARKERS.some(marker => String(text).includes(marker));
 export const norm = s => String(s ?? '').normalize('NFC').replace(/\s+/gu, ' ').trim();
 export const findSheet = (model, name) => model.sheets.find(s => norm(s.name).toLowerCase() === name.toLowerCase());
 
@@ -13,7 +16,13 @@ export function parseRange(text) {
   return { c1: a.col, r1: a.row, c2: b.col, r2: b.row };
 }
 
-/** Reads a header-row table. Merge anchors are inherited inside their bounds; full-width one-row merges are notes. */
+/**
+ * Reads a header-row table. Merge anchors are inherited inside their bounds.
+ * Note rows sit inside the data area of the packaged Permissions template (legend/guidance row below the sample rows)
+ * and are skipped explicitly, never read as data: (1) a one-row merge that starts in column A and spans several columns;
+ * (2) after unmerging, a long text whose only filled cell is in column A (a data row always has more than the first column).
+ * Skipped rows are returned in `notes`.
+ */
 export function readTable(sheet, headerRow = 1) {
   const headers = [];
   for (const [r, c] of sheet.cells) {
@@ -27,6 +36,11 @@ export function readTable(sheet, headerRow = 1) {
   for (let row = headerRow + 1; row <= lastRow; row++) {
     const note = merges.find(m => m.r1 === row && m.r2 === row && m.c1 === 1 && m.c2 > 1);
     if (note && cellText(sheet, ref(1, row))) { notes.push({ ref: ref(1, row), text: cellText(sheet, ref(1, row)) }); continue; }
+    const filled = [...sheet.cells].filter(([r, c]) => splitRef(r).row === row && String(c.value).trim());
+    if (filled.length === 1 && splitRef(filled[0][0]).col === 1 && String(filled[0][1].value).trim().length >= 40) {
+      notes.push({ ref: filled[0][0], text: cellText(sheet, filled[0][0]) });
+      continue;
+    }
     const values = {}, cells = {};
     let own = false;
     for (const h of headers) {

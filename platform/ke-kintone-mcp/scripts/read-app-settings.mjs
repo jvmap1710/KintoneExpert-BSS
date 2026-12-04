@@ -1,5 +1,5 @@
 // Shared CLI for views:read, reports:read, plugins:read. Read-only GETs; never prints credentials.
-import { readAppSettings, readInstalledPlugins } from "./lib/read-app-settings.mjs";
+import { findIdentities, readAcl, readAppSettings, readInstalledPlugins } from "./lib/read-app-settings.mjs";
 import {
   createKintoneRestClient,
   loadEffectiveConfig,
@@ -23,6 +23,19 @@ async function main() {
     console.log(JSON.stringify(await readInstalledPlugins({ client: installedClient }), null, 2));
     return;
   }
+  if (kind === "users-find") {
+    const identityConfig = await loadEffectiveConfig();
+    reportConfigConflicts(identityConfig);
+    const identityClient = createKintoneRestClient({ env: identityConfig.values, allowApiToken: false });
+    console.log(
+      JSON.stringify(
+        await findIdentities({ client: identityClient, type: argument("type") ?? "user", name: argument("name") }),
+        null,
+        2,
+      ),
+    );
+    return;
+  }
   const appId = argument("app");
   const guestSpaceId = argument("guest-space") ?? null;
   if (!/^[1-9]\d*$/u.test(appId ?? "")) throw new Error("--app must be a positive integer.");
@@ -32,6 +45,16 @@ async function main() {
   const config = await loadEffectiveConfig();
   reportConfigConflicts(config);
   const client = createKintoneRestClient({ env: config.values });
+  if (kind === "acl") {
+    console.log(
+      JSON.stringify(
+        await readAcl({ client, kind: argument("kind"), appId, guestSpaceId, preview: process.argv.includes("--preview") }),
+        null,
+        2,
+      ),
+    );
+    return;
+  }
   const result = await readAppSettings({
     client,
     kind,

@@ -10,6 +10,7 @@ import {
   validateKintoneBaseUrl,
 } from "./lib/kintone-rest.mjs";
 import { fileURLToPath } from "node:url";
+import { aclKindForOperation } from "./lib/acl-stage.mjs";
 import { checkBaselineBeforeAuthorization } from "./lib/authorization-preflight.mjs";
 
 function argument(name) {
@@ -49,7 +50,18 @@ async function main() {
     validityHours,
   };
   let record;
-  if (operation === "process-management.stage") {
+  let preflight = null;
+  if (aclKindForOperation(operation)) {
+    const configPath = argument("config");
+    if (!configPath) throw new Error(`--config is required for ${operation}.`);
+    const absolute = await resolveProjectFile({ project, filePath: configPath });
+    const broadenedEveryone = JSON.parse(argument("broaden-everyone-json") ?? "[]");
+    record = buildAuthorizationRecord({
+      ...common,
+      aclConfig: JSON.parse(await readFile(absolute, "utf8")),
+      broadenedEveryone,
+    });
+  } else if (operation === "process-management.stage") {
     const configPath = argument("config");
     if (!configPath) throw new Error("--config is required for process-management.stage.");
     const absolute = await resolveProjectFile({ project, filePath: configPath });
@@ -96,7 +108,7 @@ async function main() {
     }
   } else {
     throw new Error(
-      "--operation must be process-management.stage, app-customization.stage, views.stage, reports.stage or app-plugins.stage.",
+      "--operation must be process-management.stage, app-customization.stage, views.stage, reports.stage, app-plugins.stage, app-acl.stage, field-acl.stage or record-acl.stage.",
     );
   }
 

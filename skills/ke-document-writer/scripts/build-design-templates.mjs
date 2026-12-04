@@ -4,8 +4,15 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
-const [kind, outputArg] = process.argv.slice(2);
-if (!['structure', 'permissions'].includes(kind) || !outputArg?.endsWith('.xlsx')) throw Error('Usage: build-design-templates.mjs structure|permissions <new.xlsx>');
+const usage = 'Usage: build-design-templates.mjs structure|permissions <new.xlsx> [--lang vi|en]  (--lang applies to permissions only; default vi)';
+const [kind, outputArg, ...rest] = process.argv.slice(2);
+let lang = 'vi';
+if (rest.length) {
+  if (rest.length !== 2 || rest[0] !== '--lang' || !['vi', 'en'].includes(rest[1])) throw Error(usage);
+  lang = rest[1];
+}
+if (!['structure', 'permissions'].includes(kind) || !outputArg?.endsWith('.xlsx')) throw Error(usage);
+if (kind === 'structure' && lang !== 'vi') throw Error('The structure template is only built in vi.');
 const output = path.resolve(outputArg);
 try { await access(output); throw Error('Refusing to overwrite output'); } catch(e) { if(e.code !== 'ENOENT') throw e; }
 await mkdir(path.dirname(output), {recursive:true});
@@ -55,29 +62,49 @@ if(kind==='structure') {
  ],[38,40,110]);
  sheet('Value List',['Field Type'],fields.map(x=>[x]),[32]);
 } else {
- const legend='VÍ DỤ GIẢ LẬP: O = cấp quyền, X = không cấp quyền; ô trống = chưa xác định. Không dùng sample làm chính sách dự án.';
+ const en = lang === 'en';
+ const T = en ? {
+  demo:'SYNTHETIC EXAMPLE — not an approved configuration',
+  legend:'SYNTHETIC EXAMPLE: O = permission granted, X = permission not granted; blank = undecided. Do not use the sample as project policy.',
+  service:'Sample service group', processing:'Sample processing group', readers:'Sample readers group',
+  parentDesc:'Parent group in the organization design', processingDesc:'Child group that handles requests', readersDesc:'Child group that views requests',
+  groupsNote:'One row per group. An empty Parent Group Code means a root group; reference codes defined on this sheet. Parent/child is a business design: check tenant capabilities and do not assume inherited permissions or membership.',
+  user1:'Sample user 01', user2:'Sample user 02',
+  usersNote:'One row per user. Group Codes: separate several groups with ";", referencing Group Code on Groups. Create = propose creating the user; Reuse = use the existing user. Never enter passwords or tokens. The template does not authorize creating accounts or changing membership.',
+  app:'Sample Request', status:'Status = Draft', field:'Quantity',
+ } : {
+  demo:'VÍ DỤ GIẢ LẬP — không phải cấu hình đã duyệt',
+  legend:'VÍ DỤ GIẢ LẬP: O = cấp quyền, X = không cấp quyền; ô trống = chưa xác định. Không dùng sample làm chính sách dự án.',
+  service:'Nhóm dịch vụ mẫu', processing:'Nhóm xử lý mẫu', readers:'Nhóm xem mẫu',
+  parentDesc:'Nhóm cha trong thiết kế tổ chức', processingDesc:'Nhóm con xử lý yêu cầu', readersDesc:'Nhóm con xem yêu cầu',
+  groupsNote:'Mỗi dòng một group. Parent Group Code trống = nhóm gốc; tham chiếu code ở sheet này. Quan hệ cha/con là thiết kế nghiệp vụ; cần đối chiếu khả năng tenant, không mặc định kế thừa quyền hoặc thành viên.',
+  user1:'Người dùng mẫu 01', user2:'Người dùng mẫu 02',
+  usersNote:'Mỗi dòng một user. Group Codes dùng dấu ; để liệt kê nhiều nhóm, tham chiếu Group Code trong Groups. Create = đề nghị tạo; Reuse = dùng user hiện hữu. Không điền password/token. Mẫu chưa cho phép tạo tài khoản hay đổi membership.',
+  app:'Yêu cầu mẫu', status:'Status = Nháp', field:'Số lượng',
+ };
+ const demo = T.demo, legend = T.legend;
  sheet('Groups',['Group Code','Group Name','Parent Group Code','Description','Requested Operation','Note'],[
- ['demo_service','Nhóm dịch vụ mẫu','','Nhóm cha trong thiết kế tổ chức','Create',demo],
- ['demo_processing','Nhóm xử lý mẫu','demo_service','Nhóm con xử lý yêu cầu','Create',demo],
- ['demo_readers','Nhóm xem mẫu','demo_service','Nhóm con xem yêu cầu','Create',demo],
+ ['demo_service',T.service,'',T.parentDesc,'Create',demo],
+ ['demo_processing',T.processing,'demo_service',T.processingDesc,'Create',demo],
+ ['demo_readers',T.readers,'demo_service',T.readersDesc,'Create',demo],
  ],[28,38,28,55,25,65]);
- set('Groups','A7:F7',{merge:'true'});cell('Groups',0,7,'Mỗi dòng một group. Parent Group Code trống = nhóm gốc; tham chiếu code ở sheet này. Quan hệ cha/con là thiết kế nghiệp vụ; cần đối chiếu khả năng tenant, không mặc định kế thừa quyền hoặc thành viên.');set('Groups','row[7]',{height:'65'});
+ set('Groups','A7:F7',{merge:'true'});cell('Groups',0,7,T.groupsNote);set('Groups','row[7]',{height:'65'});
  sheet('Users',['User Code / Login Name','Display Name','Email','Group Codes','Requested Operation','Note'],[
- ['demo.user01','Người dùng mẫu 01','user01@example.com','demo_processing; demo_readers','Create',demo],
- ['demo.user02','Người dùng mẫu 02','user02@example.com','demo_readers','Reuse',demo],
+ ['demo.user01',T.user1,'user01@example.com','demo_processing; demo_readers','Create',demo],
+ ['demo.user02',T.user2,'user02@example.com','demo_readers','Reuse',demo],
  ],[32,36,40,48,25,65]);
- set('Users','A7:F7',{merge:'true'});cell('Users',0,7,'Mỗi dòng một user. Group Codes dùng dấu ; để liệt kê nhiều nhóm, tham chiếu Group Code trong Groups. Create = đề nghị tạo; Reuse = dùng user hiện hữu. Không điền password/token. Mẫu chưa cho phép tạo tài khoản hay đổi membership.');set('Users','row[7]',{height:'65'});
+ set('Users','A7:F7',{merge:'true'});cell('Users',0,7,T.usersNote);set('Users','row[7]',{height:'65'});
  sheet('Apps',['Space','App','Type','User, Group, or Department','View records','Add records','Edit records','Delete records','Manage app','Import from file','Export to file'],[
- ['Demo','Yêu cầu mẫu','Group','Nhóm xử lý mẫu','O','O','O','X','X','X','X'],
- ['Demo','Yêu cầu mẫu','Group','Nhóm xem mẫu','O','X','X','X','X','X','X'],
+ ['Demo',T.app,'Group',T.processing,'O','O','O','X','X','X','X'],
+ ['Demo',T.app,'Group',T.readers,'O','X','X','X','X','X','X'],
  ],[20,30,22,40,22,22,22,22,22,22,22]);
  sheet('Records',['Space','App','Priority','Target Records / Condition','Type','User, Group, or Department','View','Edit','Delete'],[
- ['Demo','Yêu cầu mẫu','1','Status = Nháp','Group','Nhóm xử lý mẫu','O','O','X'],
- ['Demo','Yêu cầu mẫu','2','All records','Group','Nhóm xem mẫu','O','X','X'],
+ ['Demo',T.app,'1',T.status,'Group',T.processing,'O','O','X'],
+ ['Demo',T.app,'2','All records','Group',T.readers,'O','X','X'],
  ],[20,30,16,45,22,40,18,18,18]);
  sheet('Fields',['Space','App','Type','User, Group, or Department','Field','View','Edit'],[
- ['Demo','Yêu cầu mẫu','Group','Nhóm xử lý mẫu','Số lượng','O','O'],
- ['Demo','Yêu cầu mẫu','Group','Nhóm xem mẫu','Số lượng','O','X'],
+ ['Demo',T.app,'Group',T.processing,T.field,'O','O'],
+ ['Demo',T.app,'Group',T.readers,T.field,'O','X'],
  ],[20,30,22,40,40,18,18]);
  for(const s of ['Apps','Records','Fields']) {set(s,'A6:G6',{merge:'true'});cell(s,0,6,legend);set(s,'row[6]',{height:'45'});}
 }
