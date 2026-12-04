@@ -1067,8 +1067,8 @@ async function installStagedDependencies(target, stagingRoot, backupRoot, journa
     const windows = process.platform === "win32";
     const command = windows ? process.env.ComSpec || "cmd.exe" : "npm";
     const commandArgs = windows
-      ? ["/d", "/s", "/c", "npm", "ci", "--prefix", item.staged]
-      : ["ci", "--prefix", item.staged];
+      ? ["/d", "/s", "/c", "npm", "ci", "--no-audit", "--no-fund", "--prefix", item.staged]
+      : ["ci", "--no-audit", "--no-fund", "--prefix", item.staged];
     const result = await run(command, commandArgs, target);
     if (result.code !== 0) throw new Error(`Dependency installation failed for ${item.relative} (exit ${result.code}).`);
     if (!(await isDirectory(path.join(item.staged, "node_modules")))) {
@@ -1102,22 +1102,35 @@ async function installStagedDependencies(target, stagingRoot, backupRoot, journa
   }
 }
 
+class NonInteractiveError extends Error {
+  constructor() {
+    super("Không có terminal tương tác để xác nhận. Chạy lại với --yes.");
+  }
+}
+
 async function confirmInstall(action, configurePreferences, assumeYes, options) {
   let { chatLanguage, documentLanguages } = options;
   if (assumeYes) return { accepted: true, chatLanguage, documentLanguages };
   const terminal = createInterface({ input: process.stdin, output: process.stdout });
+  let finished = false;
+  const closedEarly = new Promise((_, reject) => terminal.once("close", () => {
+    if (!finished) reject(new NonInteractiveError());
+  }));
+  closedEarly.catch(() => {});
+  const ask = (text) => Promise.race([terminal.question(text), closedEarly]);
   try {
-    const answer = await terminal.question(`${action === "upgrade" ? "Upgrade" : "Install"} KE Kit in this project? (Y/n) `);
+    const answer = await ask(`${action === "upgrade" ? "Upgrade" : "Install"} KE Kit in this project? (Y/n) `);
     if (answer.trim() && !/^y(?:es)?$/iu.test(answer.trim())) return { accepted: false };
     if (configurePreferences && !options.preferencesExist && action === "install") {
-      if (chatLanguage === undefined) chatLanguage = normalizeLanguage(await terminal.question("Preferred chat language / Ngôn ngữ chat mong muốn? (English) "));
+      if (chatLanguage === undefined) chatLanguage = normalizeLanguage(await ask("Preferred chat language / Ngôn ngữ chat mong muốn? (English) "));
       if (documentLanguages === undefined) {
         console.log("Tip: for two output versions, enter languages separated by comma, for example: English, Vietnamese");
-        documentLanguages = parseDocumentLanguages(await terminal.question("Preferred output document language(s) / Ngôn ngữ tài liệu? (English) "));
+        documentLanguages = parseDocumentLanguages(await ask("Preferred output document language(s) / Ngôn ngữ tài liệu? (English) "));
       }
     }
     return { accepted: true, chatLanguage, documentLanguages };
   } finally {
+    finished = true;
     terminal.close();
   }
 }
@@ -1187,10 +1200,14 @@ async function installerMain() {
   }
 
   let preferenceContent;
+  let shownChatLanguage = confirmation.chatLanguage;
+  let shownDocumentLanguages = confirmation.documentLanguages;
   if (configurePreferences) {
     const current = preferencesExist ? await readFile(preferencesPath, "utf8") : undefined;
     const chatLanguage = confirmation.chatLanguage ?? (current ? undefined : "English");
     const documentLanguages = confirmation.documentLanguages ?? (current ? undefined : ["English"]);
+    shownChatLanguage = chatLanguage;
+    shownDocumentLanguages = documentLanguages;
     preferenceContent = updatePreferences(current, { chatLanguage, documentLanguages });
   }
 
@@ -1278,24 +1295,19 @@ async function installerMain() {
     await writeJournal(journalPath, journal);
     await rm(journalPath, { force: true });
 
-    console.log(`\nKE Kit ${isUpgrade ? "upgraded" : "installed"}${skipDependencies ? " (dependencies skipped)" : ""}.`);
+    console.log(`\nKE Kit đã ${isUpgrade ? "nâng cấp" : "cài"} xong${skipDependencies ? " (chưa cài dependency)" : ""}.`);
     if (configurePreferences) {
-      console.log(`Chat language: ${confirmation.chatLanguage ?? "preserved"}`);
-      console.log(`Output document language(s): ${confirmation.documentLanguages?.join(", ") ?? "preserved"}`);
+      console.log(`Ngôn ngữ chat: ${shownChatLanguage ?? "giữ nguyên"}; ngôn ngữ tài liệu: ${shownDocumentLanguages?.join(", ") ?? "giữ nguyên"}`);
     } else {
-      console.log("Language preferences: existing file preserved");
+      console.log("Ngôn ngữ chat/tài liệu: giữ nguyên file cấu hình hiện có.");
     }
-    console.log("Next:");
-    console.log("1. Edit platform/ke-kintone-mcp/.env only when Kintone access is needed.");
-    console.log("2. For an API token, prepare and approve a named test-tenant plan, then run: npm --prefix platform/ke-kintone-mcp run test:connection -- --environment test --approved-test-plan <APPROVAL_REFERENCE> --app <APP_ID>");
-    console.log("3. Run: node scripts/ke-readiness.mjs (full offline readiness check; lists everything still missing in one place)");
-    console.log("4. Run: npm --prefix platform/ke-office-cli run check");
-    console.log("5. After dependencies/config/credentials are ready, Codex: trust this project and reload once to load all configured MCP servers/tools together (build, deploy/status, browser, record tests). Host policy/startup failures can still block loading.");
-    console.log("   Claude Code: open this folder in Claude Code, approve the project MCP servers (kintone, playwright, chrome-devtools) when prompted, then check /mcp.");
-    console.log("   Loaded tools are not permission to write: inspect read-only unless the current task authorizes the exact changes; deploy/delete/test-data gates still apply.");
-    if (skipDependencies) console.log("   Dependencies were skipped: install all runtime dependencies before that reload; this installation is not tool-ready yet.");
-    console.log('6. In a new chat, say "hello", "hi", or "xin chào"; a clear goal can be described directly.');
-    console.log("7. A greeting and route menu need no Kintone configuration; browser sign-in is deferred until browser work first needs it.");
+    console.log("Tiếp theo:");
+    console.log("1. Khi cần kết nối Kintone: điền platform/ke-kintone-mcp/.env (copy từ .env.example), rồi chạy: node scripts/ke-readiness.mjs");
+    console.log("2. Claude Code: mở thư mục này, duyệt 3 MCP server (kintone, playwright, chrome-devtools), kiểm tra bằng /mcp.");
+    console.log("   Codex: trust project rồi reload, kiểm tra bằng /mcp.");
+    console.log('3. Chat mới gõ "hello" hoặc "xin chào" để bắt đầu.');
+    console.log("Lưu ý: tool được nạp không đồng nghĩa có quyền ghi; ghi/deploy/xoá vẫn cần duyệt.");
+    if (skipDependencies) console.log("Dependency đã bị bỏ qua: cài đủ dependency trước khi reload; bản cài này chưa sẵn sàng dùng tool.");
   } catch (error) {
     const failures = await restoreTransaction(target, journalPath, journal);
     if (failures.length) {

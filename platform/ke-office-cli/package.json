@@ -12,5 +12,8 @@
   },
   "engines": {
     "node": ">=22"
+  },
+  "allowScripts": {
+    "@officecli/officecli@1.0.143": true
   }
 }

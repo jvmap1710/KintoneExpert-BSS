@@ -382,10 +382,23 @@ try {
   const helpTarget = path.join(tempRoot, "force-upgrade");
   const initialInstall = await runInstaller(normal.installer, ["install", "--yes", "--skip-deps", "--directory", helpTarget]);
   assert.equal(initialInstall.code, 0, initialInstall.stderr);
-  assert.match(initialInstall.stdout, /test:connection -- --environment test --approved-test-plan <APPROVAL_REFERENCE> --app <APP_ID>/u);
-  assert.match(initialInstall.stdout, /hello.*hi.*xin chào/u);
-  assert.match(initialInstall.stdout, /greeting and route menu need no Kintone configuration/u);
-  assert.match(initialInstall.stdout, /browser sign-in is deferred/u);
+  assert.match(initialInstall.stdout, /KE Kit đã cài xong/u);
+  assert.match(initialInstall.stdout, /Ngôn ngữ chat: English/u);
+  assert.doesNotMatch(initialInstall.stdout, /preserved|giữ nguyên;/u, "fresh install must show the resolved defaults");
+  assert.match(initialInstall.stdout, /node scripts\/ke-readiness\.mjs/u);
+  assert.match(initialInstall.stdout, /kintone, playwright, chrome-devtools/u);
+  assert.match(initialInstall.stdout, /"hello" hoặc "xin chào"/u);
+  assert.match(initialInstall.stdout, /không đồng nghĩa có quyền ghi/u);
+  assert.doesNotMatch(initialInstall.stdout, /APPROVAL_REFERENCE|test:connection/u, "success message no longer shows the approval-reference command");
+  assert.ok(initialInstall.stdout.trim().split(/\r?\n/u).length <= 14, "success output stays short");
+
+  const noTtyTarget = path.join(tempRoot, "no-tty");
+  for (const action of ["install", "upgrade"]) {
+    const noTty = await runInstaller(normal.installer, [action, "--skip-deps", "--directory", action === "upgrade" ? helpTarget : noTtyTarget]);
+    assert.equal(noTty.code, 1, `${action} without --yes and without a TTY must exit 1`);
+    assert.match(noTty.stderr, /Không có terminal tương tác để xác nhận\. Chạy lại với --yes\./u);
+  }
+  assert.equal(await exists(path.join(noTtyTarget, ".codex", "ke-kit-manifest.json")), false, "non-TTY install must not install anything");
   await writeFile(path.join(helpTarget, "KE-HELP.md"), "customer changed this\n", "utf8");
   const protectedUpgrade = await runInstaller(normal.installer, ["upgrade", "--yes", "--skip-deps", "--directory", helpTarget]);
   assert.notEqual(protectedUpgrade.code, 0);
