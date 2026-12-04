@@ -436,6 +436,7 @@ import {
   validatePluginsConfig,
   validateReportsConfig,
   verifyReports,
+  verifyViews,
   validateViewFields,
   validateViewsConfig,
   sha256Hex as stageSha,
@@ -589,6 +590,29 @@ import {
     assert.throws(bad({ A: { id: "1", ...mk(5, "A", "COLUMN") } }), /order/u);
     const missing = server(); delete missing.reports.P;
     assert.throws(() => verifyReports({ expectedReports: expected, actual: missing, updateRevision: "11" }), /different set/u);
+  }
+
+  // F53: views read-back tolerates renumbered indexes and server-filled fields
+  {
+    const list = (index, over = {}) => ({ index: String(index), type: "LIST", name: "L", fields: ["title"], filterCond: 'title like "a"', sort: "due desc", ...over });
+    const custom = (index) => ({ index: String(index), type: "CUSTOM", name: "C", html: "<div></div>", pager: false, device: "DESKTOP" });
+    const expected = { L: list(1), C: custom(2) };
+    const server = (over = {}) => ({
+      revision: "11",
+      views: {
+        L: { id: "1", ...list(0), device: "DESKTOP" },
+        C: { id: "2", ...custom(1), builtinType: undefined, fields: undefined, filterCond: "", sort: "" },
+        ...over,
+      },
+    });
+    assert.equal(verifyViews({ expectedViews: expected, actual: server(), updateRevision: "11" }).views, 2);
+    const bad = (over) => () => verifyViews({ expectedViews: expected, actual: server(over), updateRevision: "11" });
+    assert.throws(bad({ L: { id: "1", ...list(0, { fields: ["other"] }) } }), /does not match/u);
+    assert.throws(bad({ L: { id: "1", ...list(0, { sort: "" }) } }), /does not match/u);
+    assert.throws(bad({ C: { id: "2", ...custom(1), html: "<p></p>" } }), /does not match/u);
+    assert.throws(bad({ L: { id: "1", ...list(5) } }), /order/u);
+    const missing = server(); delete missing.views.C;
+    assert.throws(() => verifyViews({ expectedViews: expected, actual: missing, updateRevision: "11" }), /different set/u);
   }
 
   // plug-ins

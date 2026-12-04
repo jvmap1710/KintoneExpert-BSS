@@ -324,9 +324,23 @@ export function verifyViews({ expectedViews, actual, updateRevision }) {
   if (!isDeepStrictEqual(Object.keys(actualViews).sort(), Object.keys(expectedViews).sort())) {
     throw new Error("Views read-back has a different set of view names than requested.");
   }
+  // F53: Kintone renumbers view indexes from 0 and returns server-filled fields (id, builtinType, pager,
+  // device, empty filterCond/sort; no `fields` for CUSTOM). Compare by name, check relative order instead of
+  // absolute index, and compare only the keys that were requested (extras are ignored), treating an absent
+  // filterCond/sort as "", pager as false and device as DESKTOP (the defaults toViewPayload sends).
+  const byIndex = (views) => Object.keys(views).sort((a, b) => Number(views[a].index) - Number(views[b].index));
+  if (!isDeepStrictEqual(byIndex(actualViews), byIndex(expectedViews))) {
+    throw new Error("Views read-back has a different view order than requested.");
+  }
+  const VIEW_DEFAULTS = { filterCond: "", sort: "", pager: false, device: "DESKTOP" };
   for (const [name, expected] of Object.entries(expectedViews)) {
-    if (!isDeepStrictEqual(toPutView(actualViews[name]), expected)) {
-      throw new Error("Views read-back does not match the requested configuration.");
+    const actualView = actualViews[name];
+    for (const [key, value] of Object.entries(expected)) {
+      if (key === "index") continue;
+      const got = actualView[key] ?? VIEW_DEFAULTS[key];
+      if (!isDeepStrictEqual(got, value)) {
+        throw new Error("Views read-back does not match the requested configuration.");
+      }
     }
   }
   return { revision: String(actual.revision), views: Object.keys(actualViews).length };

@@ -71,6 +71,7 @@ the view name):
   codes exist in `preview/app/form/fields.json`, subtables/labels/spacers cannot
   be list columns, calendar `date` is a date field, indexes are unique across the
   merged set, `filterCond` has balanced quotes/parentheses and no order by/limit.
+- Kintone renumbers view indexes from 0 on save (read-back compares by name and relative order, not absolute index). Adding the first view to an App hides Kintone's default all-records list, so add a LIST view first if users need the table.
 - Read-back compares every view (and the revision) to the merged request.
   Custom views (JavaScript-rendered) still need customization for behaviour.
 
