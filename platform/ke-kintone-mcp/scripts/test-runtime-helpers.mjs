@@ -9,6 +9,8 @@ import {
   validateFieldEntityCodes,
   validateProcessConfig,
   verifyProcessSettings,
+  validateFirstStatusCreatorField,
+  firstStatusFieldEntityWarning,
 } from "./lib/process-management-verification.mjs";
 
 const headers = buildKintoneAuthHeaders({
@@ -328,20 +330,27 @@ import { validateNewStateKeys } from "./lib/process-management-verification.mjs"
     actions: [{ name: "Finish", from: "New", to: "Done", filterCond: "" }],
   };
   validateProcessConfig(base);
-  // F36: Kintone rejected a CREATOR first-status assignee live; only blank is accepted there.
-  for (const entity of [{ type: "CREATOR" }, { type: "FIELD_ENTITY", code: "Created_by" }]) {
-    assert.throws(
-      () =>
-        validateProcessConfig({
-          ...base,
-          states: {
-            ...base.states,
-            New: { ...base.states.New, assignee: { type: "ONE", entities: [{ entity, includeSubs: false }] } },
-          },
-        }),
-      /first status "New" must have a blank assignee[\s\S]*Created by field or leave it blank/u,
-    );
-  }
+  // F36/F50 resolved: first status = blank or one FIELD_ENTITY on the Created by field; CREATOR refused.
+  const withFirst = (entities) => ({
+    ...base,
+    states: { ...base.states, New: { ...base.states.New, assignee: { type: "ONE", entities } } },
+  });
+  validateProcessConfig(withFirst([{ entity: { type: "FIELD_ENTITY", code: "Creator" }, includeSubs: false }]));
+  assert.throws(
+    () => validateProcessConfig(withFirst([{ entity: { type: "CREATOR" }, includeSubs: false }])),
+    /must not use a CREATOR[\s\S]*FIELD_ENTITY with the App's Created by field code/u,
+  );
+  const creatorProps = { Creator: { type: "CREATOR" }, Title: { type: "SINGLE_LINE_TEXT" } };
+  validateFirstStatusCreatorField(withFirst([{ entity: { type: "FIELD_ENTITY", code: "Creator" }, includeSubs: false }]), creatorProps);
+  validateFirstStatusCreatorField(base, creatorProps);
+  assert.throws(
+    () => validateFirstStatusCreatorField(withFirst([{ entity: { type: "FIELD_ENTITY", code: "Title" }, includeSubs: false }]), creatorProps),
+    /not the App's Created by/u,
+  );
+  assert.match(
+    firstStatusFieldEntityWarning(withFirst([{ entity: { type: "FIELD_ENTITY", code: "Creator" }, includeSubs: false }])),
+    /checked at stage time/u,
+  );
   // a later status may still use CREATOR
   validateProcessConfig({
     ...base,
@@ -362,7 +371,7 @@ import { validateNewStateKeys } from "./lib/process-management-verification.mjs"
           },
         },
       }),
-    /first status "New" must have a blank assignee/u,
+    /first status "New" assignee must be blank/u,
   );
   assert.throws(
     () =>

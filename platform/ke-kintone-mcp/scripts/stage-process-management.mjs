@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import {
   findRemovedWorkflowItems,
   validateFieldEntityCodes,
+  validateFirstStatusCreatorField,
   validateNewStateKeys,
   validateProcessConfig,
   verifyProcessSettings,
@@ -82,6 +83,7 @@ const form = await client.request(
   `${apiRoot}/preview/app/form/fields.json?app=${appId}&lang=default`,
 );
 validateFieldEntityCodes(config, form.properties);
+validateFirstStatusCreatorField(config, form.properties);
 validateNewStateKeys(config, before.states);
 const firstEnable = before.states === null || before.states === undefined;
 

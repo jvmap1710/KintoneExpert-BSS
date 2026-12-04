@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
-import { validateProcessConfig } from "./process-management-verification.mjs";
+import { firstStatusFieldEntityWarning, validateProcessConfig } from "./process-management-verification.mjs";
 import {
   sha256Hex as stageSha256,
   validatePluginsConfig,
@@ -51,6 +51,8 @@ export function buildAuthorizationRecord({
   if (operation === "process-management.stage") {
     // Same normalization the stage command uses: validate, then hash JSON.stringify(config).
     const config = validateProcessConfig(structuredClone(processConfig));
+    const warning = firstStatusFieldEntityWarning(config);
+    if (warning) console.error(warning);
     limits = {
       configSha256: sha256Hex(JSON.stringify(config)),
       removedStates: [...removedStates],

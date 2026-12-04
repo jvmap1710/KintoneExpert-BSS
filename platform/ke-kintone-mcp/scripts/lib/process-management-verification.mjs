@@ -109,13 +109,22 @@ export function validateProcessConfig(config) {
   if (initialState.assignee.type !== "ONE") {
     throw new Error("The initial state assignee type must be ONE.");
   }
-  if (initialState.assignee.entities.length > 0) {
-    throw new Error(
-      `The first status "${initialState.name}" must have a blank assignee (assignee type ONE with no entities). ` +
-        "Kintone rejects a first-status assignee that is not blank (observed live, even a single CREATOR \"Created by\" entity: " +
-        "\"set the Created by field or leave it blank\"); whether FIELD_ENTITY on the Created by field is accepted is unverified. " +
-        "Leave the first status assignee blank and set assignees from the second status onward.",
-    );
+  const firstEntities = initialState.assignee.entities;
+  if (firstEntities.length > 0) {
+    const only = firstEntities.length === 1 ? firstEntities[0] : null;
+    if (only?.entity?.type === "CREATOR") {
+      throw new Error(
+        `The first status "${initialState.name}" must not use a CREATOR assignee entity: Kintone rejected it live ` +
+          "(\"set the Created by field or leave it blank\"). Use FIELD_ENTITY with the App's Created by field code " +
+          "(for example \"Creator\"), or leave the first status assignee blank.",
+      );
+    }
+    if (!only || only.entity?.type !== "FIELD_ENTITY" || only.includeSubs === true) {
+      throw new Error(
+        `The first status "${initialState.name}" assignee must be blank (assignee type ONE with no entities) or exactly one ` +
+          "FIELD_ENTITY entity naming the App's Created by field code. Kintone rejects any other first-status assignee.",
+      );
+    }
   }
 
   for (const action of config.actions) {
@@ -193,6 +202,32 @@ export function findRemovedWorkflowItems(before, expected) {
         to: action.to,
       })),
   };
+}
+
+/**
+ * Offline note: the first-status FIELD_ENTITY code cannot be proven to be the
+ * Created by field without the App's form fields; it is checked at stage time.
+ */
+export function firstStatusFieldEntityWarning(config) {
+  const first = Object.values(config.states ?? {}).find((state) => Number(state.index) === 0);
+  const entity = first?.assignee?.entities?.[0]?.entity;
+  return entity?.type === "FIELD_ENTITY"
+    ? `Warning: first status assignee field code "${entity.code}" is not verified offline; it must be the App's Created by (CREATOR) field and is checked at stage time.`
+    : null;
+}
+
+/** Stage-time check: the first-status FIELD_ENTITY must be a CREATOR-type form field. */
+export function validateFirstStatusCreatorField(config, properties) {
+  const first = Object.values(config.states ?? {}).find((state) => Number(state.index) === 0);
+  for (const item of first?.assignee?.entities ?? []) {
+    if (item.entity?.type !== "FIELD_ENTITY") continue;
+    if (properties?.[item.entity.code]?.type !== "CREATOR") {
+      throw new Error(
+        `First status assignee field ${item.entity.code} is not the App's Created by (CREATOR) field. ` +
+          "Use FIELD_ENTITY with the code of the App's Created by field, or leave the first status blank.",
+      );
+    }
+  }
 }
 
 export function validateFieldEntityCodes(config, properties) {

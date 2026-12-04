@@ -94,7 +94,7 @@ project, tenant, environment, App, operation and config file.
 
 List these as non-configurable (report them to the BA; never "fix" silently):
 
-- an initial status assignee other than "Created by" or blank;
+- an initial status assignee other than blank or the record creator (FIELD_ENTITY on the App's Created by field code; plain CREATOR is rejected there);
 - an action condition (`filterCond`) that uses `LOGINUSER()` (`GAIA_IQ04`);
 - the Status field inside an action condition (rejected offline by `authorize:write` and `process:stage`);
 - a transition by API/automation into a single-assignee (`ONE`) status without
