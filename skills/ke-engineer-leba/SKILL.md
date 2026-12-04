@@ -21,6 +21,9 @@ it, stating the gap first. Missing session tools, authentication failures,
 timeouts and intentional tool restrictions do not establish a capability gap;
 diagnose them without switching channels.
 
+Mandatory: read `references/kintone-permission-model.md` before designing, reviewing
+or changing any permission (layers, first-matching order, Everyone last).
+
 Handle suitable direct LeBa requests without requiring PM, BA, or SA first.
 Offline code/design advice needs no tenant credentials; an actual Kintone
 operation does. For persistent project work, follow

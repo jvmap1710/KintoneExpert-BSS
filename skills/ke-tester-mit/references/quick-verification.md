@@ -32,7 +32,9 @@ Mít then:
    (add `--preview` for staged, undeployed settings) and compare entities, flags,
    field codes, filterCond order and revision with the approved config; also check
    that App management is still held and Everyone was not broadened. This is
-   configuration-level evidence only. Effective access for a given user needs a
+   configuration-level evidence only. Verify the stored ORDER per
+   `../../ke-engineer-leba/references/kintone-permission-model.md` (specific before broad,
+   Everyone last, management kept) and test denied cases as well as allowed ones. Effective access for a given user needs a
    sign-in as that user (the user signs in manually in the isolated browser), and
    testing allowed and denied operations; without such an identity, report that
    effective-access check as BLOCKED, never PASS.

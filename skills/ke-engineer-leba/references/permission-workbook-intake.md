@@ -247,10 +247,13 @@ helpers read the pre-live baseline, merge, and preserve unlisted entries.
      their position, new rules are appended in config order; reordering is not supported.
    The merge key is the entity (app), field code plus entity (field), or
    filterCond plus entity (record). Every unlisted baseline entry is preserved unchanged.
-   **Ordering (first matching entry wins).** Existing entries keep their relative order and
+   **Ordering (first matching entry wins).** Read `kintone-permission-model.md` first for the
+   layer and order rules. Existing entries keep their relative order and
    the helper refuses any reordering of them. A NEW entry (App entity, entity inside a field
    or record rule) is inserted immediately before `GROUP everyone` when that entry exists in
    the same list, otherwise appended, so a restrictive entry never ends up below Everyone.
+   Default placement does not protect against other broad entries (large departments, all-staff
+   groups) or `includeSubs`: place those entries explicitly with `position`/`before`.
    Override per new entry with `"position": "top"` or `"before": {"type":"GROUP","code":"<code>"}`
    (an entity in the same list). A new record rule is appended unless the rule carries
    `"position": "top"` or `"before": "<filterCond of another rule>"`. The stage output reports

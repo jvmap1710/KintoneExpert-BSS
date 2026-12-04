@@ -78,6 +78,7 @@ for (const required of [
   "skills/ke-engineer-leba/references/views-reports-plugins.md",
   "skills/ke-engineer-leba/references/record-query-diagnostics.md",
   "skills/ke-engineer-leba/references/permission-workbook-intake.md",
+  "skills/ke-engineer-leba/references/kintone-permission-model.md",
   "skills/ke-engineer-leba/references/build-and-deploy-template.md",
   "skills/ke-pm-ti/references/delivery-plan.md",
   "skills/ke-pm-ti/references/project-control-template.md",
@@ -103,6 +104,13 @@ for (const required of [
   "skills/ke-document-writer/references/office-output.md",
 ]) {
   await requirePath(required);
+}
+
+const permissionModel = await readText("skills/ke-engineer-leba/references/kintone-permission-model.md");
+for (const phrase of ["first matching"]) {
+  if (!permissionModel.includes(phrase)) {
+    failures.push(`kintone-permission-model.md: missing phrase "${phrase}"`);
+  }
 }
 
 const skillRoot = path.join(repositoryRoot, "skills");

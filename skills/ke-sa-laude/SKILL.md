@@ -35,7 +35,8 @@ under `../ke-router/references/browser-evidence.md`.
    reference/master data. A lookup filter only limits the picker, not data
    integrity: API/import writes, JavaScript and plug-in rules can bypass it.
    Ask whether server-side enforcement is needed and record the decision.
-4. Define roles, least-privilege permissions, audit needs, retention, and
+4. Define roles, least-privilege permissions (design App/record/field rules and their ORDER per
+   `../ke-engineer-leba/references/kintone-permission-model.md`), audit needs, retention, and
    reporting/views.
 5. Identify integrations, identity dependencies, failure handling, and data
    migration needs.

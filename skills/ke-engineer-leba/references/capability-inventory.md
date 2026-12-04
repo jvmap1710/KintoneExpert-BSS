@@ -79,10 +79,10 @@ them with this channel in the inventory instead of `UNRESOLVED`:
 | App views (list/calendar/custom) | 2 | Kit REST helper | `views:stage` / `views.stage` | `views-reports-plugins.md` |
 | Reports (graphs) | 2 | Kit REST helper | `reports:stage` / `reports.stage` | `views-reports-plugins.md` |
 | Add App plug-ins | 2 | Kit REST helper | `plugins:stage` / `app-plugins.stage` | `views-reports-plugins.md` |
-| App permissions (who may view/add/edit/delete/manage/import/export) | 2 | Kit REST helper | `app-acl:stage` / `app-acl.stage` | `permission-workbook-intake.md` section 6a |
-| Field permissions (READ/WRITE/NONE per field and entity) | 2 | Kit REST helper | `field-acl:stage` / `field-acl.stage` | `permission-workbook-intake.md` section 6a |
-| Record permissions (ordered filterCond rules) | 2 | Kit REST helper | `record-acl:stage` / `record-acl.stage` | `permission-workbook-intake.md` section 6a |
-| Read App / field / record permissions (live or pre-live) | 2 | Kit REST helper, read-only, no authorization | `acl:read --kind app\|field\|record` (`--preview` for pre-live) | `permission-workbook-intake.md` section 6a |
+| App permissions (who may view/add/edit/delete/manage/import/export) | 2 | Kit REST helper | `app-acl:stage` / `app-acl.stage` | `permission-workbook-intake.md` section 6a; order rules: `kintone-permission-model.md` |
+| Field permissions (READ/WRITE/NONE per field and entity) | 2 | Kit REST helper | `field-acl:stage` / `field-acl.stage` | `permission-workbook-intake.md` section 6a; order rules: `kintone-permission-model.md` |
+| Record permissions (ordered filterCond rules) | 2 | Kit REST helper | `record-acl:stage` / `record-acl.stage` | `permission-workbook-intake.md` section 6a; order rules: `kintone-permission-model.md` |
+| Read App / field / record permissions (live or pre-live) | 2 | Kit REST helper, read-only, no authorization | `acl:read --kind app\|field\|record` (`--preview` for pre-live) | `permission-workbook-intake.md` section 6a; order rules: `kintone-permission-model.md` |
 | Look up user / group / organization codes | 2 | Kit REST helper, read-only, cybozu user API (needs a user-management administrator; 403 is reported) | `users:find --name <text> [--type user\|group\|organization]` | `permission-workbook-intake.md` section 5 |
 | Workflow assignees (Process Management) | 2 | Kit REST helper | `process:stage` / `process-management.stage` (not the ACL helpers) | `process-management.md` |
 | Read views / reports / App plug-ins (IDs, order) | 2 | Kit REST helper, read-only, no authorization | `views:read`, `reports:read`, `plugins:read` (`--preview` for pre-live) | `views-reports-plugins.md` |
