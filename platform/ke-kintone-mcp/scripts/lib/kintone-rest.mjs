@@ -40,6 +40,8 @@ const credentialHeaderNames = new Set([
   "x-cybozu-api-token",
 ]);
 const mutationContexts = new WeakMap();
+// Tenant-scope operations have no App and no guest space (authorization.app/guestSpace are null).
+const TENANT_OPERATIONS = new Set(["plugin.install"]);
 
 export async function loadEffectiveConfig({
   env = process.env,
@@ -291,6 +293,10 @@ export async function resolveProjectFile({
   return canonicalFilePath;
 }
 
+function scopeId(value) {
+  return value === null || value === undefined ? null : String(value);
+}
+
 function parseTimestamp(value, label) {
   if (typeof value !== "string" || !value.endsWith("Z")) {
     throw new Error(`Authorization ${label} must be an ISO UTC timestamp.`);
@@ -368,6 +374,17 @@ function validateLimits(authorization, expectedOperation) {
     ) {
       throw new Error("Plug-in authorization limits must bind configSha256 and pluginIds.");
     }
+  } else if (expectedOperation === "plugin.install") {
+    if (
+      typeof limits.fileName !== "string" ||
+      path.basename(limits.fileName) !== limits.fileName ||
+      !/\.zip$/iu.test(limits.fileName) ||
+      !/^[a-f0-9]{64}$/u.test(limits.configSha256 ?? "") ||
+      !Number.isSafeInteger(limits.maxFileBytes) ||
+      limits.maxFileBytes < 1
+    ) {
+      throw new Error("Plug-in install authorization limits must bind fileName (.zip), configSha256 and maxFileBytes.");
+    }
   } else if (aclKindForOperation(expectedOperation)) {
     const kind = aclKindForOperation(expectedOperation);
     if (!validateAclLimits(kind, limits)) {
@@ -411,7 +428,7 @@ export async function loadMutationAuthorization({
   authorizationFile,
   tenantOrigin,
   environment,
-  appId,
+  appId = null,
   guestSpaceId = null,
   operation,
   now = Date.now(),
@@ -433,9 +450,18 @@ export async function loadMutationAuthorization({
       "--environment must be development, test, demo, staging, or production.",
     );
   }
-  if (!isPositiveInteger(appId)) throw new Error("App ID must be a positive integer.");
-  if (guestSpaceId !== null && !isPositiveInteger(guestSpaceId)) {
-    throw new Error("Guest Space ID must be a positive integer.");
+  const tenantScope = TENANT_OPERATIONS.has(operation);
+  if (tenantScope) {
+    if ((appId ?? null) !== null || (guestSpaceId ?? null) !== null) {
+      throw new Error(`${operation} is tenant-scope: do not pass an App ID or guest space.`);
+    }
+    appId = null;
+    guestSpaceId = null;
+  } else {
+    if (!isPositiveInteger(appId)) throw new Error("App ID must be a positive integer.");
+    if (guestSpaceId !== null && !isPositiveInteger(guestSpaceId)) {
+      throw new Error("Guest Space ID must be a positive integer.");
+    }
   }
   const expectedTenant = validateKintoneBaseUrl(tenantOrigin);
   if (expectedTenant.origin !== tenantOrigin) {
@@ -506,9 +532,8 @@ export async function loadMutationAuthorization({
     authorization.project !== project ||
     authorization.tenantOrigin !== expectedTenant.origin ||
     authorization.environment !== environment ||
-    String(authorization.app) !== String(appId) ||
-    (authorization.guestSpace === null ? null : String(authorization.guestSpace)) !==
-      (guestSpaceId === null ? null : String(guestSpaceId)) ||
+    scopeId(authorization.app) !== scopeId(appId) ||
+    scopeId(authorization.guestSpace) !== scopeId(guestSpaceId) ||
     authorization.operation !== operation
   ) {
     throw new Error(
@@ -529,8 +554,8 @@ export async function loadMutationAuthorization({
     project,
     environment,
     tenantOrigin: expectedTenant.origin,
-    app: String(appId),
-    guestSpace: guestSpaceId === null ? null : String(guestSpaceId),
+    app: scopeId(appId),
+    guestSpace: scopeId(guestSpaceId),
     approvalReference: authorization.approvalReference,
     limits,
   });
@@ -577,9 +602,8 @@ async function assertCurrentMutationAuthorization(context, state) {
     authorization.project !== context.project ||
     authorization.tenantOrigin !== context.tenantOrigin ||
     authorization.environment !== context.environment ||
-    String(authorization.app) !== context.app ||
-    (authorization.guestSpace === null ? null : String(authorization.guestSpace)) !==
-      context.guestSpace ||
+    scopeId(authorization.app) !== context.app ||
+    scopeId(authorization.guestSpace) !== context.guestSpace ||
     authorization.operation !== context.operation
   ) {
     throw new Error("Authorization scope no longer matches the active mutation context.");
@@ -817,6 +841,37 @@ async function authorizeMutation({ context, endpoint, method, body, actingUser }
   const apiRoot = context.guestSpace
     ? `/k/guest/${context.guestSpace}/v1`
     : "/k/v1";
+
+  if (context.operation === "plugin.install") {
+    const limits = context.limits;
+    if (method === "POST" && endpoint.pathname === "/k/v1/file.json") {
+      if (!(body instanceof FormData)) {
+        throw new Error("Authorized plug-in upload must use the multipart file endpoint.");
+      }
+      const file = body.get("file");
+      if (
+        !file ||
+        file.name !== limits.fileName ||
+        file.size > limits.maxFileBytes ||
+        sha256(Buffer.from(await file.arrayBuffer())) !== limits.configSha256
+      ) {
+        throw new Error("Upload file does not match the authorized plug-in ZIP name, hash, or byte limit.");
+      }
+      return { state, upload: true };
+    }
+    if (
+      method === "POST" &&
+      endpoint.pathname === "/k/v1/plugin.json" &&
+      body &&
+      typeof body === "object" &&
+      !Array.isArray(body) &&
+      Object.keys(body).length === 1 &&
+      typeof body.fileKey === "string" &&
+      state.uploadedFileKeys.has(body.fileKey)
+    ) {
+      return { state, upload: false };
+    }
+  }
 
   if (context.operation === "app-customization.stage") {
     const limits = context.limits;

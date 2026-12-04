@@ -25,7 +25,7 @@ export function buildAuthorizationRecord({
   project,
   tenantOrigin,
   environment,
-  appId,
+  appId = null,
   guestSpaceId = null,
   approvalReference,
   validityHours = 4,
@@ -39,6 +39,7 @@ export function buildAuthorizationRecord({
   reportsConfig,
   removedReports = [],
   pluginsConfig,
+  pluginInstall,
   aclConfig,
   broadenedEveryone = [],
 }) {
@@ -83,11 +84,22 @@ export function buildAuthorizationRecord({
       configSha256: stageSha256(JSON.stringify(config)),
       pluginIds: [...config.add],
     };
+  } else if (operation === "plugin.install") {
+    // Tenant scope: no App, no guest space. The ZIP hash is bound as configSha256.
+    const { filePath, bytes } = pluginInstall ?? {};
+    if (!filePath || !bytes?.byteLength) throw new Error("plugin.install needs the plug-in ZIP path and bytes.");
+    if (appId !== null && appId !== undefined) throw new Error("plugin.install is tenant-scope: do not pass an App ID.");
+    if (guestSpaceId !== null) throw new Error("plugin.install is tenant-scope: do not pass a guest space.");
+    limits = {
+      fileName: path.basename(filePath),
+      configSha256: sha256Hex(bytes),
+      maxFileBytes: bytes.byteLength,
+    };
   } else if (aclKindForOperation(operation)) {
     limits = buildAclLimits(aclKindForOperation(operation), structuredClone(aclConfig), { broadenedEveryone });
   } else {
     throw new Error(
-      "--operation must be process-management.stage, app-customization.stage, views.stage, reports.stage, app-plugins.stage, app-acl.stage, field-acl.stage or record-acl.stage.",
+      "--operation must be process-management.stage, app-customization.stage, views.stage, reports.stage, app-plugins.stage, plugin.install, app-acl.stage, field-acl.stage or record-acl.stage.",
     );
   }
   const issuedAt = new Date(now - 1000);
@@ -103,7 +115,7 @@ export function buildAuthorizationRecord({
     project,
     tenantOrigin,
     environment,
-    app: String(appId),
+    app: appId === null || appId === undefined ? null : String(appId),
     guestSpace: guestSpaceId === null ? null : String(guestSpaceId),
     operation,
     approvalReference,

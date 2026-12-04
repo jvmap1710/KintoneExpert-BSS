@@ -1124,6 +1124,220 @@ try {
     }
   }
 
+  // --- plug-in tenant install (plugin.install): guard, authorization and helper ---
+  {
+    const { installPlugin, derivePluginId } = await import("../platform/ke-kintone-mcp/scripts/lib/plugin-install.mjs");
+    const { buildAuthorizationRecord } = await import("../platform/ke-kintone-mcp/scripts/lib/authorization-record.mjs");
+    const { deflateRawSync } = await import("node:zlib");
+    const crcTable = Array.from({ length: 256 }, (_, n) => {
+      let c = n;
+      for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+      return c >>> 0;
+    });
+    const crc32 = (buf) => {
+      let c = 0xffffffff;
+      for (const byte of buf) c = crcTable[(c ^ byte) & 0xff] ^ (c >>> 8);
+      return (c ^ 0xffffffff) >>> 0;
+    };
+    const makeZip = (entries) => {
+      const locals = [];
+      const centrals = [];
+      let offset = 0;
+      for (const [name, data, deflate] of entries) {
+        const raw = Buffer.from(data);
+        const body = deflate ? deflateRawSync(raw) : raw;
+        const nameBuf = Buffer.from(name);
+        const local = Buffer.alloc(30);
+        local.writeUInt32LE(0x04034b50, 0);
+        local.writeUInt16LE(20, 4);
+        local.writeUInt16LE(deflate ? 8 : 0, 8);
+        local.writeUInt32LE(crc32(raw), 14);
+        local.writeUInt32LE(body.length, 18);
+        local.writeUInt32LE(raw.length, 22);
+        local.writeUInt16LE(nameBuf.length, 26);
+        const central = Buffer.alloc(46);
+        central.writeUInt32LE(0x02014b50, 0);
+        central.writeUInt16LE(20, 4);
+        central.writeUInt16LE(20, 6);
+        central.writeUInt16LE(deflate ? 8 : 0, 10);
+        central.writeUInt32LE(crc32(raw), 16);
+        central.writeUInt32LE(body.length, 20);
+        central.writeUInt32LE(raw.length, 24);
+        central.writeUInt16LE(nameBuf.length, 28);
+        central.writeUInt32LE(offset, 42);
+        locals.push(local, nameBuf, body);
+        centrals.push(central, nameBuf);
+        offset += 30 + nameBuf.length + body.length;
+      }
+      const centralBuf = Buffer.concat(centrals);
+      const end = Buffer.alloc(22);
+      end.writeUInt32LE(0x06054b50, 0);
+      end.writeUInt16LE(entries.length, 8);
+      end.writeUInt16LE(entries.length, 10);
+      end.writeUInt32LE(centralBuf.length, 12);
+      end.writeUInt32LE(offset, 16);
+      return Buffer.concat([...locals, centralBuf, end]);
+    };
+    const publicKey = Buffer.from("fixture-public-key-der-bytes");
+    const pluginId = [...createHash("sha256").update(publicKey).digest("hex").slice(0, 32)]
+      .map((digit) => String.fromCharCode(97 + Number.parseInt(digit, 16)))
+      .join("");
+    const zipBytes = makeZip([["contents.zip", "x"], ["PUBKEY", publicKey, true]]);
+    assert.equal(derivePluginId(zipBytes), pluginId);
+    assert.match(pluginId, /^[a-p]{32}$/u);
+    assert.equal(derivePluginId(makeZip([["contents.zip", "x"]])), null);
+    // Real Kintone packages name the key entry PUBKEY (contents.zip, PUBKEY, SIGNATURE), not PUBLIC_KEY.
+    assert.equal(derivePluginId(makeZip([["PUBLIC_KEY", publicKey]])), null);
+
+    const zipName = "fixture-plugin.zip";
+    const installLimits = (bytes = zipBytes) => ({
+      fileName: zipName,
+      configSha256: sha256(bytes),
+      maxFileBytes: bytes.byteLength,
+    });
+    const loadTenantApproval = async (limits, overrides = {}) => {
+      await saveApproval({ ...approvalRecord({ limits }), app: null, operation: "plugin.install", ...overrides });
+      return loadMutationAuthorization({
+        repositoryRoot: testRoot,
+        project: projectSlug,
+        authorizationFile,
+        tenantOrigin,
+        environment,
+        operation: "plugin.install",
+      });
+    };
+    const makeInstallClient = async ({ installed = [], limits = installLimits(), installStatus = 200, afterInstall } = {}) => {
+      const state = { calls: [], installed: structuredClone(installed), forms: [] };
+      const context = await loadTenantApproval(limits);
+      const client = createKintoneRestClient({
+        env,
+        allowApiToken: false,
+        mutationContext: context,
+        maxReadRetries: 0,
+        fetchImpl: async (url, options) => {
+          const endpointPath = new URL(url).pathname;
+          state.calls.push(`${options.method} ${endpointPath}`);
+          const okUrl = `${tenantOrigin}${endpointPath}`;
+          if (endpointPath === "/k/v1/plugins.json") return response({ plugins: state.installed }, { url: okUrl });
+          if (endpointPath === "/k/v1/file.json") return response({ fileKey: "fixture-plugin-key" }, { url: okUrl });
+          if (endpointPath === "/k/v1/plugin.json") {
+            if (installStatus !== 200) {
+              return response({ code: "CB_NO02", id: "x", message: "No privilege to proceed." }, { status: installStatus, url: okUrl });
+            }
+            state.installed.push(afterInstall ?? { id: pluginId, name: "Fixture Plug-in", version: 3 });
+            return response({ id: pluginId, version: 3 }, { url: okUrl });
+          }
+          throw new Error(`Unexpected synthetic request ${options.method} ${endpointPath}`);
+        },
+      });
+      return { client, state };
+    };
+
+    // success: list first, upload, install, read-back; no secrets printed
+    let { client: installClient, state: installState } = await makeInstallClient();
+    const installed = await installPlugin({ client: installClient, zipBytes, fileName: zipName });
+    assert.deepEqual(installed, { status: "installed", id: pluginId, name: "Fixture Plug-in", version: "3" });
+    assert.deepEqual(installState.calls, [
+      "GET /k/v1/plugins.json",
+      "POST /k/v1/file.json",
+      "POST /k/v1/plugin.json",
+      "GET /k/v1/plugins.json",
+    ]);
+    assert.doesNotMatch(JSON.stringify(installed), /fixture-password|fixture-user|X-Cybozu|fixture-plugin-key/u);
+
+    // already installed: stop and reuse, no upload/install
+    ({ client: installClient, state: installState } = await makeInstallClient({
+      installed: [{ id: pluginId, name: "Existing", version: "2" }],
+    }));
+    const reuse = await installPlugin({ client: installClient, zipBytes, fileName: zipName });
+    assert.equal(reuse.status, "already-installed");
+    assert.match(reuse.message, /already installed \(reuse\)/u);
+    assert.deepEqual(installState.calls, ["GET /k/v1/plugins.json"]);
+
+    // 403 on install: clear administrator message, no secrets
+    ({ client: installClient } = await makeInstallClient({ installStatus: 403 }));
+    const denied = await installPlugin({ client: installClient, zipBytes, fileName: zipName }).catch((error) => error);
+    assert.match(denied.message, /needs a Kintone Administrator|Kintone Administrator login/u);
+    assert.doesNotMatch(denied.message, /fixture-password|fixture-user|X-Cybozu/u);
+
+    // hash mismatch: upload refused by the guard before any request is sent
+    const otherZip = makeZip([["PUBKEY", publicKey], ["contents.zip", "tampered"]]);
+    ({ client: installClient, state: installState } = await makeInstallClient({ limits: installLimits(zipBytes) }));
+    await assert.rejects(
+      installPlugin({ client: installClient, zipBytes: otherZip, fileName: zipName }),
+      /does not match the authorized plug-in ZIP/u,
+    );
+    assert.ok(!installState.calls.includes("POST /k/v1/file.json"));
+    // file name mismatch
+    ({ client: installClient } = await makeInstallClient());
+    await assert.rejects(
+      installPlugin({ client: installClient, zipBytes, fileName: "other.zip" }),
+      /does not match the authorized plug-in ZIP/u,
+    );
+
+    // guard: plugin.json needs an uploaded fileKey and exactly {fileKey}; no update/other methods
+    ({ client: installClient } = await makeInstallClient());
+    await assert.rejects(
+      installClient.request("/k/v1/plugin.json", { method: "POST", body: { fileKey: "never-uploaded" } }),
+      /outside the explicit app\/operation/u,
+    );
+    await assert.rejects(
+      installClient.request("/k/v1/plugin.json", { method: "PUT", body: { id: pluginId, fileKey: "k" } }),
+      /outside the explicit app\/operation/u,
+    );
+    await assert.rejects(
+      installClient.request(`/k/v1/plugin/uninstall.json`, { method: "POST", body: { id: pluginId } }),
+      /outside the explicit app\/operation/u,
+    );
+    // another operation's authorization cannot install
+    const stageOnly = createKintoneRestClient({
+      env,
+      mutationContext: await loadApproval(approvalRecord()),
+      fetchImpl: async () => {
+        throw new Error("must not send");
+      },
+    });
+    const form = new FormData();
+    form.append("file", new Blob([zipBytes]), zipName);
+    await assert.rejects(stageOnly.request("/k/v1/file.json", { method: "POST", body: form }), /outside the explicit app\/operation/u);
+
+    // authorization shape: tenant scope, no App; malformed limits and App ids are rejected
+    await assert.rejects(loadTenantApproval({ configSha256: "x" }), /Plug-in install authorization limits/u);
+    await assert.rejects(loadTenantApproval(installLimits(), { app: "47" }), /does not match the explicit/u);
+    await assert.rejects(
+      loadMutationAuthorization({
+        repositoryRoot: testRoot, project: projectSlug, authorizationFile, tenantOrigin, environment,
+        appId: "47", operation: "plugin.install",
+      }),
+      /tenant-scope/u,
+    );
+    const record = buildAuthorizationRecord({
+      operation: "plugin.install", project: projectSlug, tenantOrigin, environment,
+      approvalReference: "chat approval", pluginInstall: { filePath: `/x/${zipName}`, bytes: zipBytes },
+    });
+    assert.equal(record.app, null);
+    assert.equal(record.guestSpace, null);
+    assert.deepEqual(record.limits, installLimits());
+    assert.throws(
+      () => buildAuthorizationRecord({ operation: "plugin.install", project: "p", tenantOrigin, environment, appId: "5", approvalReference: "r", pluginInstall: { filePath: "/x/a.zip", bytes: zipBytes } }),
+      /tenant-scope/u,
+    );
+    assert.throws(() => buildAuthorizationRecord({ operation: "plugin.install", project: "p", tenantOrigin, environment, approvalReference: "r" }), /ZIP path and bytes/u);
+    const longRecord = buildAuthorizationRecord({
+      operation: "plugin.install", project: projectSlug, tenantOrigin, environment,
+      approvalReference: "chat approval", pluginInstall: { filePath: `/x/${zipName}`, bytes: zipBytes },
+    });
+    await saveApproval(longRecord);
+    const roundTrip = await loadMutationAuthorization({
+      repositoryRoot: testRoot, project: projectSlug, authorizationFile, tenantOrigin, environment, operation: "plugin.install",
+    });
+    assert.equal(roundTrip.app, null);
+    assert.throws(
+      () => buildAuthorizationRecord({ operation: "plugin.install", project: projectSlug, tenantOrigin, environment, approvalReference: "r", validityHours: 25, pluginInstall: { filePath: `/x/${zipName}`, bytes: zipBytes } }),
+      /at most 24 hours/u,
+    );
+  }
+
   assert.throws(
     () =>
       createKintoneRestClient({

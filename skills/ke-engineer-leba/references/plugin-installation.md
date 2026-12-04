@@ -32,21 +32,36 @@ This Kit has guarded helpers for adjacent steps:
   never scrape the Add plug-in page.
 - `plugins:stage` attaches an already-installed plug-in to an App's pre-live
   settings (see [views-reports-plugins.md](views-reports-plugins.md)).
-- Tenant installation (Upload File plus `POST /k/v1/plugin.json`, Kintone
-  Administrator) still has **no Kit helper**. Do not claim `plugin:install`
-  exists, reuse another operation's authorization, or generate ad-hoc
-  credential headers. When authorized to install, use an available approved
-  administration UI via Playwright, or implement and verify a narrowly scoped
-  shared REST helper under the existing authentication/authorization
-  conventions first. Report missing tooling honestly; approval alone does not
-  make the tool available.
+- `plugins:install` installs a plug-in ZIP into the tenant (Upload File, then
+  `POST /k/v1/plugin.json`; Kintone Administrator, password/session, no API
+  token). It needs a tenant-scope authorization record: operation
+  `plugin.install`, no App id, binding the project, environment, the ZIP's
+  SHA-256 and file name, expiry at most 24 hours and an `approvalReference`.
+  Create it after the user's chat approval, then run it:
+
+  ```
+  npm --prefix platform/ke-kintone-mcp run authorize:write -- --operation plugin.install --project <slug> --environment <env> --zip <project-relative zip> --approval-reference "<ref>"
+  npm --prefix platform/ke-kintone-mcp run plugins:install -- --project <slug> --environment <env> --authorization <file.json> --zip <project-relative zip>
+  ```
+
+  The ZIP must sit under the project workspace (for example
+  `projects/<slug>/private/`). The helper lists installed plug-ins first and, if
+  the ZIP's plug-in ID (derived from its PUBKEY) is already installed, stops
+  with "already installed (reuse)" (exit code 2) without uploading; it never
+  updates or uninstalls. Otherwise it uploads and installs, then reads the
+  installed list back and prints id, name and version. HTTP 403 reports that a
+  Kintone Administrator login is needed. Plug-in update (`PUT /k/v1/plugin.json`)
+  is not implemented; it needs separate scope and impact review. Do not reuse
+  another operation's authorization or generate ad-hoc credential headers.
+  Use the administration UI via Playwright only as a fallback when REST is not
+  permitted (for example 403 and no administrator login is available).
 
 ## Supported platform operations
 
 | Step | Official operation | Permissions / authentication | Evidence |
 | --- | --- | --- | --- |
 | Upload selected package | [Upload File](https://kintone.dev/en/docs/kintone/rest-api/files/upload-file/) | Check documented authentication for the chosen path | Temporary fileKey; not installed yet |
-| Install in tenant | [Install Plug-in](https://kintone.dev/en/docs/kintone/rest-api/plugins/add-plugin/), POST `/k/v1/plugin.json` with fileKey | Kintone Administrator; password or session, not API token | Returned plugin ID/version plus read-back |
+| Install in tenant | `plugins:install` (Kit helper) over [Install Plug-in](https://kintone.dev/en/docs/kintone/rest-api/plugins/add-plugin/), POST `/k/v1/plugin.json` with fileKey; browser only as fallback when REST is not permitted | Kintone Administrator; password or session, not API token | Returned plugin ID/version plus read-back |
 | Update installed package | [Update Plug-in](https://kintone.dev/en/docs/kintone/rest-api/plugins/update-plugin/), PUT `/k/v1/plugin.json` with id/fileKey | Kintone Administrator; password or session | Requires explicit update scope and impact review, not an install retry |
 | Add existing plugin to App | `plugins:stage` (Kit helper) over [Add Plug-ins](https://kintone.dev/en/docs/kintone/rest-api/apps/settings/add-app-plugins/), POST `/k/v1/preview/app/plugins.json` | App Management; password, API token or session | Read back App plugin list and revision before deployment |
 | Configure behavior | Plugin's documented settings UI | Authorized App administrator and required plugin prerequisites | Reopen settings and compare field mapping/rules |
@@ -99,7 +114,9 @@ ignored storage. Do not select optional marketing subscriptions. New or
 materially changed terms, payment, login or CAPTCHA requirements need the
 appropriate user action; do not bypass them.
 
-Use the official product page and visible Gallery/download links. Record
+The official download form redirects to the Kintone Plug-in Gallery
+(kintoneapp.com), which offers direct ZIP links. When several ZIPs are offered,
+pick the newest version that the page marks as current. Use the official product page and visible Gallery/download links. Record
 release/version, package type, source and hash; a manual PDF is not the plugin
 ZIP. Inspect the package without executing its code locally. Preserve the
 original ZIP for Kintone upload and keep binaries outside the shared Kit.

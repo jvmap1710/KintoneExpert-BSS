@@ -19,7 +19,7 @@ resume; never repeat a create/write blindly or expand the authorized scope.
 MCP is the default channel, not the exclusive channel. Per operation the order
 is: (1) Kintone MCP; (2) the official Kintone REST API through the Kit's
 guarded helpers (`authorize:write` + `*:stage`, read helpers such as
-`views:read`, `plugins:installed`); (3) Playwright, only when neither MCP nor
+`views:read`, `plugins:installed`, `plugins:install`); (3) Playwright, only when neither MCP nor
 REST can do it. REST is the normal second channel, not an exceptional fallback,
 and needs no separate channel-exception approval. A real upstream MCP gap is
 not a Kintone platform limitation; a user-configured tool filter, unloaded

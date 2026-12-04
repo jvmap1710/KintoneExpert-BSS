@@ -47,6 +47,9 @@ the validated config, `{views|reports, removeViews|removeReports}`), the exact
 `viewNames`/`reportNames` being added or updated, and the exact
 `removedViews`/`removedReports` (empty unless the user approved deleting them).
 For `app-plugins.stage`, it binds `configSha256` and the exact `pluginIds`.
+For `plugin.install` (tenant scope: `app` and `guestSpace` are `null`, no
+App id is passed), it binds `fileName` (the `.zip`), `configSha256` (SHA-256 of
+the exact plug-in ZIP) and `maxFileBytes`; use `plugins:install --zip <path>`.
 For `app-acl.stage`, `field-acl.stage` and `record-acl.stage`, `limits` binds
 `configSha256` (SHA-256 of the canonical config `{kind, rights, remove}`: the
 normalized flat entries in config order plus the sorted removal keys), the ordered
@@ -61,7 +64,8 @@ See `views-reports-plugins.md`.
 Use `guestSpace: null` for a normal App or its string ID for a Guest
 Space. The record's operation is exactly one of `app-customization.stage`,
 `process-management.stage`, `views.stage`, `reports.stage`,
-`app-plugins.stage`, `app-acl.stage`, `field-acl.stage` or `record-acl.stage`.
+`app-plugins.stage`, `plugin.install`, `app-acl.stage`, `field-acl.stage` or
+`record-acl.stage`.
 
 ACL stage commands (`app-acl:stage`, `field-acl:stage`, `record-acl:stage`) additionally
 take `--config <path>` and `--allow-removals` (needed whenever the config removes entries;
@@ -84,7 +88,7 @@ plus `--config <path>` (process) or `--file <path> [--target mobile] [--replace-
 (customization), or `--config <path>` for `views.stage` / `reports.stage` /
 `app-plugins.stage` / `app-acl.stage` / `field-acl.stage` / `record-acl.stage`. Extra flags: `--removed-states` and `--removed-actions-json`
 (process), `--removed-views-json` (views), `--removed-reports-json` (reports),
-`--broaden-everyone-json` (ACL; JSON array of the approved Everyone-broadening tokens),
+`--zip <path>` (`plugin.install`; omit `--app`), `--broaden-everyone-json` (ACL; JSON array of the approved Everyone-broadening tokens),
 `--guest-space`, `--valid-hours`, `--name`. It computes the exact hashes/limits, writes the file without
 overwriting, and re-loads it through the same validation the stage commands use.
 For process and views it also does a best-effort read-only GET of the pre-live

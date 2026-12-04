@@ -114,6 +114,10 @@ Config: `{ "add": ["<32-letter plugin id>", ...] }` (max 100).
   lists installed plug-ins as id/name/version, paginated; a 403 means an
   administrator login is needed. Use it to get IDs; never scrape the Add
   plug-in page.
+- `npm --prefix platform/ke-kintone-mcp run plugins:install` installs a plug-in
+  ZIP into the tenant first when it is not installed yet (tenant-scope
+  `plugin.install` authorization; reuse if already installed; never updates). See
+  [plugin-installation.md](plugin-installation.md).
 - The REST API cannot remove a plug-in from an App and cannot set plug-in
   settings. Removal and configuration are UI steps (Playwright, with user
   approval of the exact step; the user signs in). For configuration follow

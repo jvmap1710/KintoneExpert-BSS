@@ -35,7 +35,12 @@ async function main() {
         "Only create this file after the user approved this exact project/tenant/environment/App/operation.",
     );
   }
-  if (!/^[1-9]\d*$/u.test(appId ?? "")) throw new Error("App ID must be a positive integer.");
+  const tenantScope = operation === "plugin.install";
+  if (tenantScope) {
+    if (appId !== undefined || guestSpaceId !== null) {
+      throw new Error("plugin.install is tenant-scope: do not pass --app or --guest-space.");
+    }
+  } else if (!/^[1-9]\d*$/u.test(appId ?? "")) throw new Error("App ID must be a positive integer.");
 
   const effective = await loadEffectiveConfig();
   const tenant = validateKintoneBaseUrl(effective.values.KINTONE_BASE_URL);
@@ -44,7 +49,7 @@ async function main() {
     project,
     tenantOrigin: tenant.origin,
     environment,
-    appId,
+    appId: tenantScope ? null : appId,
     guestSpaceId,
     approvalReference,
     validityHours,
@@ -77,6 +82,14 @@ async function main() {
       removedActions,
     });
     preflight = { kind: "process", config: JSON.parse(await readFile(absolute, "utf8")) };
+  } else if (operation === "plugin.install") {
+    const zipPath = argument("zip");
+    if (!zipPath) throw new Error("--zip is required for plugin.install (project-relative path to the plug-in ZIP).");
+    const absolute = await resolveProjectFile({ project, filePath: zipPath });
+    record = buildAuthorizationRecord({
+      ...common,
+      pluginInstall: { filePath: absolute, bytes: await readFile(absolute) },
+    });
   } else if (operation === "app-customization.stage") {
     const filePath = argument("file");
     if (!filePath) throw new Error("--file is required for app-customization.stage.");
@@ -108,7 +121,7 @@ async function main() {
     }
   } else {
     throw new Error(
-      "--operation must be process-management.stage, app-customization.stage, views.stage, reports.stage, app-plugins.stage, app-acl.stage, field-acl.stage or record-acl.stage.",
+      "--operation must be process-management.stage, app-customization.stage, views.stage, reports.stage, app-plugins.stage, plugin.install, app-acl.stage, field-acl.stage or record-acl.stage.",
     );
   }
 
@@ -133,7 +146,7 @@ async function main() {
   const stamp = new Date().toISOString().replace(/[-:]/gu, "").slice(0, 13).toLowerCase();
   const fileName =
     argument("name") ??
-    `approval-${stamp}-app${appId}-${operation.split(".")[0]}.json`;
+    `approval-${stamp}-${tenantScope ? "tenant" : `app${appId}`}-${operation.split(".")[0]}.json`;
   const recordPath = path.join(directory, fileName);
   await writeFile(recordPath, `${JSON.stringify(record, null, 2)}\n`, {
     flag: "wx",
@@ -158,11 +171,13 @@ async function main() {
       {
         created: `projects/${project}/private/authorization/${fileName}`,
         operation,
-        app: appId,
+        app: tenantScope ? null : appId,
         expiresAt: record.expiresAt,
         limits: record.limits,
         ...(warnings.length ? { warnings } : {}),
-        next: `Pass --authorization ${fileName} to the stage command.`,
+        next: tenantScope
+          ? `Pass --authorization ${fileName} to plugins:install.`
+          : `Pass --authorization ${fileName} to the stage command.`,
       },
       null,
       2,

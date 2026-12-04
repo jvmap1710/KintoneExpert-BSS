@@ -127,7 +127,7 @@ Choose the channel per operation for every KE role, in this order:
 1. **Kintone MCP.** If the published MCP tools support the operation, use them.
 2. **Official Kintone REST API** through the Kit's guarded helpers
    (`authorize:write` + `*:stage`; read helpers such as `views:read`,
-   `plugins:installed`). This is the normal second channel when MCP lacks the
+   `plugins:installed`, `plugins:install`). This is the normal second channel when MCP lacks the
    operation, not an exceptional fallback, and needs no separate
    channel-exception approval. The usual change approval still applies: exact
    App, operation, data scope and environment; deployment, deletion and
