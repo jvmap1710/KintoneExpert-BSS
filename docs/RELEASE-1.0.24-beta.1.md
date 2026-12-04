@@ -1,9 +1,8 @@
 # KE Kit 1.0.24-beta.1
 
-Date: 2026-12-03
+Date: 2026-12-04
 
-Supervised beta for authorized dev/test use only; not production-ready until a
-live tenant/browser acceptance run passes on both hosts.
+Supervised beta for authorized dev/test use only; not production-ready.
 
 ## Changes
 
@@ -38,15 +37,43 @@ live tenant/browser acceptance run passes on both hosts.
   `npm --prefix platform/ke-kintone-mcp run access:probe` reports App view/
   management and record view/edit/delete (`UNKNOWN` is never PASS).
 - Routing corpus grows from 14 to 29 cases (adds `DocumentWriter`); live eval
-  supports `--host claude`.
+  supports `--host claude` and an optional `--model <id>`.
+- Guarded REST helpers: `plugins:install` (tenant scope, separate approval) and
+  `app:deploy`; plus staging helpers for views, reports, plug-in links and
+  App/field/record ACL, and read helpers for settings and installed plug-ins.
+- Fixes F36-F53, one line per group:
+  - Errors and auth: readable Kintone errors, clearer write-authorization
+    errors, TLS source reporting, MCP start-error file, Windows exit codes.
+  - Process management: first-enable keys, first-status assignee rule
+    (`Created by` as FIELD_ENTITY), status filter rule, index and status-key
+    preflight.
+  - Staging read-back: views compare by name and relative order; reports
+    compare relative order and PIE has no chartMode; subtable field-ACL guard.
+  - Routing and docs: plug-in routing and browser settings flow, channel
+    priority MCP, then REST, then Playwright; Stage Visualizer prerequisites.
+- REST network failures inside a host sandbox now end with a hint to approve
+  running outside the sandbox. Codex trust and sandbox-network guidance added
+  to the README and host compatibility guide.
 
 ## Verification and limits
 
 `npm test` passes: build, validation (incl. `.mcp.json`/Codex parity, adapter
 sync), kit flow, installer hardening (incl. `.mcp.json`/`CLAUDE.md` merge,
 collision, rollback), template and workbook checks, project state, routing
-corpus and runtime suites. Live routing eval, live tenant and browser runs were
-not executed for this release.
+corpus and runtime suites.
+
+Live results (synthetic data, test tenant only):
+
+- Claude Code: PASS. In an existing test Space, Apps 1793/1794 were
+  built and verified end to end through MCP, guarded REST helpers and browser
+  evidence.
+- Codex: login PASS; upgrade from `1.0.23-beta.4` PASS. MCP on the Codex app is
+  not verified live in this release. Guarded REST helpers were blocked by the
+  default sandbox having no network access (approve running outside the
+  sandbox). Live routing eval passed 3 of 6 cases on a small model; three
+  mismatches are being reviewed as eval-expectation issues, not rule changes.
+
+Not covered: full 29-case live routing eval, production tenants, Codex MCP.
 
 ## Install or upgrade
 
