@@ -146,3 +146,4 @@ field constraint, change the rule, or drop it) and record the decision.
 - Plug-ins: read back the plug-in list with `plugins:read`; after deployment verify the
   plug-in's runtime behaviour. A staged, undeployed change is configuration
   level only.
+- Kintone renumbers report indexes from 0 on read-back (verification compares by name and relative order); PIE reports have no `chartMode`; graphs cannot group by subtable fields.

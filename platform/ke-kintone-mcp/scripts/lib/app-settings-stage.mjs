@@ -28,7 +28,8 @@ const REPORT_CHART_TYPES = new Set([
   "PIVOT_TABLE",
   "TABLE",
 ]);
-const REPORT_CHART_MODES = new Set(["NORMAL", "STACKED", "PERCENTAGE"]);
+const REPORT_CHART_TYPES_WITHOUT_MODE = new Set(["PIE"]);
+const REPORT_CHART_MODES =new Set(["NORMAL", "STACKED", "PERCENTAGE"]);
 const REPORT_PERIODS = new Set(["YEAR", "QUARTER", "MONTH", "WEEK", "DAY", "HOUR", "MINUTE"]);
 const REPORT_AGGREGATIONS = new Set(["COUNT", "SUM", "AVERAGE", "MAX", "MIN"]);
 const REPORT_SORT_BY = new Set(["TOTAL", "GROUP1", "GROUP2", "GROUP3"]);
@@ -607,10 +608,23 @@ export function verifyReports({ expectedReports, actual, updateRevision }) {
   if (!isDeepStrictEqual(Object.keys(actualReports).sort(), Object.keys(expectedReports).sort())) {
     throw new Error("Reports read-back has a different set of report names than requested.");
   }
+  // Kintone renumbers report indexes from 0 and omits chartMode for chart types without a mode (PIE),
+  // so compare by name, ignore absolute index (check relative order instead) and tolerate that chartMode gap.
+  const byIndex = (reports) =>
+    Object.keys(reports).sort((a, b) => Number(reports[a].index) - Number(reports[b].index));
+  if (!isDeepStrictEqual(byIndex(actualReports), byIndex(expectedReports))) {
+    throw new Error("Reports read-back has a different report order than requested.");
+  }
   for (const [name, expected] of Object.entries(expectedReports)) {
     const { periodicReport: _expectedPeriodic, ...expectedBase } = expected;
     const { periodicReport: _actualPeriodic, ...actualBase } = comparableReport(actualReports[name]);
-    if (!isDeepStrictEqual(actualBase, normalizeReportShape(name, expectedBase))) {
+    const expectedShape = normalizeReportShape(name, expectedBase);
+    actualBase.chartMode =
+      actualReports[name].chartMode === undefined && REPORT_CHART_TYPES_WITHOUT_MODE.has(expectedShape.chartType)
+        ? expectedShape.chartMode
+        : actualReports[name].chartMode;
+    actualBase.index = expectedShape.index;
+    if (!isDeepStrictEqual(actualBase, expectedShape)) {
       throw new Error("Reports read-back does not match the requested configuration.");
     }
   }

@@ -435,6 +435,7 @@ import {
   stageViews,
   validatePluginsConfig,
   validateReportsConfig,
+  verifyReports,
   validateViewFields,
   validateViewsConfig,
   sha256Hex as stageSha,
@@ -571,6 +572,23 @@ import {
     const rmStore = fakeStore({ reports: existingReports });
     await assert.rejects(stageReports({ client: rmStore, apiRoot, appId: "5", rawConfig: rm, limits: rmLimits }), /--allow-removals/u);
     assert.ok(!rmStore.state.calls.some((c) => c.startsWith("PUT")));
+  }
+  // F52: Kintone renumbers indexes from 0 and omits chartMode for PIE
+  {
+    const mk = (index, name, chartType, extra = {}) => ({ index: String(index), name, chartType, chartMode: "NORMAL", groups: [{ code: "title" }], aggregations: [{ type: "COUNT" }], filterCond: "", sorts: [{ by: "TOTAL", order: "DESC" }], ...extra });
+    const expected = { A: mk(1, "A", "COLUMN"), P: mk(2, "P", "PIE") };
+    const server = (over = {}) => {
+      const { chartMode: _m, ...pie } = mk(1, "P", "PIE");
+      return { revision: "11", reports: { A: { id: "1", ...mk(0, "A", "COLUMN") }, P: { id: "2", ...pie }, ...over } };
+    };
+    assert.equal(verifyReports({ expectedReports: expected, actual: server(), updateRevision: "11" }).reports, 2);
+    const bad = (over) => () => verifyReports({ expectedReports: expected, actual: server(over), updateRevision: "11" });
+    assert.throws(bad({ A: { id: "1", ...mk(0, "A", "COLUMN", { groups: [{ code: "other" }] }) } }), /does not match/u);
+    assert.throws(bad({ A: { id: "1", ...mk(0, "A", "COLUMN", { aggregations: [{ type: "SUM", code: "x" }] }) } }), /does not match/u);
+    assert.throws(bad({ A: { id: "1", ...mk(0, "A", "COLUMN", { chartMode: undefined }) } }), /does not match/u);
+    assert.throws(bad({ A: { id: "1", ...mk(5, "A", "COLUMN") } }), /order/u);
+    const missing = server(); delete missing.reports.P;
+    assert.throws(() => verifyReports({ expectedReports: expected, actual: missing, updateRevision: "11" }), /different set/u);
   }
 
   // plug-ins
