@@ -113,9 +113,13 @@ shown and explicitly approved.
   credentials; when it cannot, it only warns, because only the current App
   proves which statuses are new (on first enable every status is new). Only an
   existing status may keep its old key when renamed.
-- The initial status (index 0) assignee must be "Created by" (one `CREATOR`
-  entity) or blank (no entities); other assignees are rejected by Kintone and
-  by the offline validation.
+- The initial status (index 0) assignee must be blank (`type: "ONE"`, no
+  entities). Observed live (Run 7): Kintone rejected a `CREATOR` entity there
+  with "set the \"Created by\" field or leave it blank", and the offline
+  validation now rejects any first-status assignee with a plain-language
+  message. Whether `FIELD_ENTITY` pointing at the Created by field is accepted
+  is unverified; do not use it until proven live. Set assignees from the
+  second status onward.
 - An action `filterCond` must not reference the Status field (e.g. `Status in ("New")`; rejected offline). It must not use `LOGINUSER()` (`GAIA_IQ04`); the offline
   validation rejects it before any request.
 - Performing a record action that moves into a `ONE`-assignee status via API
@@ -124,7 +128,7 @@ shown and explicitly approved.
 - Every included status needs a display `index`.
 - Assignee type is `ONE`, `ALL`, or `ANY`. The first status is always `ONE`.
 - Supported assignee entity types include `USER`, `GROUP`, `ORGANIZATION`,
-  `FIELD_ENTITY`, `CREATOR`, and `CUSTOM_FIELD`. Departments cannot be used in
+  `FIELD_ENTITY`, `CREATOR`, and `CUSTOM_FIELD` (not on the first status, see above). Departments cannot be used in
   guest-space Apps.
 - An action needs `name`, `from`, and `to`; `filterCond` is an optional Kintone
   query. The Status field itself cannot be used in `filterCond`.

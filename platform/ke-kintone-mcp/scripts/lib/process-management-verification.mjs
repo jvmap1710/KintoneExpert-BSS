@@ -109,13 +109,12 @@ export function validateProcessConfig(config) {
   if (initialState.assignee.type !== "ONE") {
     throw new Error("The initial state assignee type must be ONE.");
   }
-  const initialEntities = initialState.assignee.entities;
-  if (
-    initialEntities.length > 1 ||
-    initialEntities.some((item) => item?.entity?.type !== "CREATOR")
-  ) {
+  if (initialState.assignee.entities.length > 0) {
     throw new Error(
-      "The initial state assignee must be \"Created by\" (a single CREATOR entity) or blank (no entities); Kintone rejects any other initial assignee.",
+      `The first status "${initialState.name}" must have a blank assignee (assignee type ONE with no entities). ` +
+        "Kintone rejects a first-status assignee that is not blank (observed live, even a single CREATOR \"Created by\" entity: " +
+        "\"set the Created by field or leave it blank\"); whether FIELD_ENTITY on the Created by field is accepted is unverified. " +
+        "Leave the first status assignee blank and set assignees from the second status onward.",
     );
   }
 

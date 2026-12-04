@@ -14,6 +14,7 @@
     "views:read": "node scripts/read-app-settings.mjs views",
     "reports:read": "node scripts/read-app-settings.mjs reports",
     "plugins:read": "node scripts/read-app-settings.mjs plugins",
+    "app:deploy": "node scripts/deploy-app.mjs",
     "plugins:install": "node scripts/install-plugin.mjs",
     "plugins:installed": "node scripts/read-app-settings.mjs installed-plugins",
     "acl:read": "node scripts/read-app-settings.mjs acl",

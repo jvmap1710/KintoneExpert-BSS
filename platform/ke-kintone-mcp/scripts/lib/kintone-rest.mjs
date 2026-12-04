@@ -41,7 +41,9 @@ const credentialHeaderNames = new Set([
 ]);
 const mutationContexts = new WeakMap();
 // Tenant-scope operations have no App and no guest space (authorization.app/guestSpace are null).
-const TENANT_OPERATIONS = new Set(["plugin.install"]);
+// app.deploy binds a list of App ids in limits.apps instead of a single authorization.app.
+const TENANT_OPERATIONS = new Set(["plugin.install", "app.deploy"]);
+const MAX_AUTHORIZATION_SPAN_MS = 24 * 3600 * 1000 + 5000;
 
 export async function loadEffectiveConfig({
   env = process.env,
@@ -385,6 +387,16 @@ function validateLimits(authorization, expectedOperation) {
     ) {
       throw new Error("Plug-in install authorization limits must bind fileName (.zip), configSha256 and maxFileBytes.");
     }
+  } else if (expectedOperation === "app.deploy") {
+    if (
+      !Array.isArray(limits.apps) ||
+      !limits.apps.length ||
+      limits.apps.length > 50 ||
+      !limits.apps.every((id) => typeof id === "string" && /^[1-9]\d*$/u.test(id)) ||
+      new Set(limits.apps).size !== limits.apps.length
+    ) {
+      throw new Error("Deploy authorization limits must bind apps: a non-empty list of distinct App ids.");
+    }
   } else if (aclKindForOperation(expectedOperation)) {
     const kind = aclKindForOperation(expectedOperation);
     if (!validateAclLimits(kind, limits)) {
@@ -442,7 +454,10 @@ export async function loadMutationAuthorization({
     authorizationFile.includes("..")
   ) {
     throw new Error(
-      "--authorization must be a JSON filename stored under projects/<project>/private/authorization/.",
+      "--authorization must be a JSON filename (ending in .json, letters/digits/dot/dash/underscore, no folders) stored under projects/<project>/private/authorization/" +
+        (typeof authorizationFile === "string" && authorizationFile
+          ? `; got "${authorizationFile.slice(0, 90)}".`
+          : "; no value was given (pass --authorization <file>.json)."),
     );
   }
   if (!KNOWN_ENVIRONMENTS.has(environment)) {
@@ -527,7 +542,10 @@ export async function loadMutationAuthorization({
   } catch {
     throw new Error("Authorization file is not valid JSON.");
   }
-  assertActiveAuthorizationRecord(authorization, now);
+  const { issuedAt: recordIssuedAt, expiresAt: recordExpiresAt } = assertActiveAuthorizationRecord(authorization, now);
+  if (operation === "app.deploy" && recordExpiresAt - recordIssuedAt > MAX_AUTHORIZATION_SPAN_MS) {
+    throw new Error("Deploy authorization validity must be at most 24 hours; create a new one with authorize:write.");
+  }
   if (
     authorization.project !== project ||
     authorization.tenantOrigin !== expectedTenant.origin ||
@@ -870,6 +888,32 @@ async function authorizeMutation({ context, endpoint, method, body, actingUser }
       state.uploadedFileKeys.has(body.fileKey)
     ) {
       return { state, upload: false };
+    }
+  }
+
+  if (context.operation === "app.deploy") {
+    // Only POST /k/v1/preview/app/deploy.json with {apps:[{app, revision}]} for bound Apps.
+    // Any other key (notably revert: true, which discards the staged changes) is refused.
+    const deployable =
+      method === "POST" &&
+      endpoint.pathname === "/k/v1/preview/app/deploy.json" &&
+      body &&
+      typeof body === "object" &&
+      !Array.isArray(body) &&
+      Object.keys(body).length === 1 &&
+      Array.isArray(body.apps) &&
+      body.apps.length > 0 &&
+      body.apps.every(
+        (entry) =>
+          entry &&
+          typeof entry === "object" &&
+          Object.keys(entry).every((key) => key === "app" || key === "revision") &&
+          context.limits.apps.includes(String(entry.app)) &&
+          (entry.revision === undefined || /^\d+$/u.test(String(entry.revision))),
+      );
+    if (deployable) return { state, upload: false };
+    if (body && typeof body === "object" && "revert" in body) {
+      throw new Error("Deploy with revert is refused: it would discard the staged changes. app:deploy only deploys.");
     }
   }
 

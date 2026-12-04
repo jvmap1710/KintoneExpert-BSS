@@ -32,7 +32,7 @@ npm --prefix platform/ke-kintone-mcp run authorize:write -- --operation <views.s
 npm --prefix platform/ke-kintone-mcp run <views:stage|reports:stage|plugins:stage> -- --project <SLUG> --environment <ENV> --app <APP_ID> --config <CONFIG_PATH> --authorization <approval-file.json> [--allow-removals] [--skip-installed-check]
 ```
 
-4. Ask the separate deployment approval, deploy via MCP, poll to `SUCCESS`.
+4. Ask the separate deployment approval, deploy (MCP deploy tool first, otherwise `app:deploy`), poll to `SUCCESS`.
 5. Hand off to Mit Quick Verification (below).
 
 Editing the config after the record is created requires a new record (the hash

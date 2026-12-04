@@ -27,6 +27,7 @@ import {
   reportConfigConflicts,
   validateKintoneBaseUrl,
 } from "../platform/ke-kintone-mcp/scripts/lib/kintone-rest.mjs";
+import { buildAuthorizationRecord } from "../platform/ke-kintone-mcp/scripts/lib/authorization-record.mjs";
 import { toUpdateSettings } from "../platform/ke-kintone-mcp/scripts/lib/customization-verification.mjs";
 import {
   buildPlaywrightArgs,
@@ -1336,6 +1337,209 @@ try {
       () => buildAuthorizationRecord({ operation: "plugin.install", project: projectSlug, tenantOrigin, environment, approvalReference: "r", validityHours: 25, pluginInstall: { filePath: `/x/${zipName}`, bytes: zipBytes } }),
       /at most 24 hours/u,
     );
+  }
+
+  // --- F40 app:deploy (mocked fetch): guarded deploy + status poll ---
+  {
+    const { deployApps } = await import("../platform/ke-kintone-mcp/scripts/lib/app-deploy.mjs");
+    const deployLimits = (apps = ["12", "13"]) => ({ apps });
+    const loadDeployApproval = async (limits = deployLimits(), overrides = {}) => {
+      await saveApproval({ ...approvalRecord({ limits }), app: null, operation: "app.deploy", ...overrides });
+      return loadMutationAuthorization({
+        repositoryRoot: testRoot, project: projectSlug, authorizationFile, tenantOrigin, environment, operation: "app.deploy",
+      });
+    };
+    const makeDeployClient = async ({ limits, statusSequence = [["SUCCESS", "SUCCESS"]], previewRevision = { 12: 7, 13: 4 }, deployStatus = 200 } = {}) => {
+      const state = { calls: [], posts: [], polls: 0 };
+      const context = await loadDeployApproval(limits);
+      const client = createKintoneRestClient({
+        env, allowApiToken: false, mutationContext: context, maxReadRetries: 0,
+        fetchImpl: async (url, options) => {
+          const endpointPath = new URL(url).pathname;
+          const okUrl = `${tenantOrigin}${endpointPath}`;
+          state.calls.push(`${options.method} ${endpointPath}${new URL(url).search ? "?" : ""}`);
+          if (endpointPath === "/k/v1/preview/app/settings.json") {
+            return response({ revision: String(previewRevision[new URL(url).searchParams.get("app")]) }, { url: okUrl });
+          }
+          if (endpointPath === "/k/v1/app/settings.json") return response({ revision: "3" }, { url: okUrl });
+          if (endpointPath === "/k/v1/preview/app/deploy.json" && options.method === "POST") {
+            state.posts.push(JSON.parse(options.body));
+            if (deployStatus !== 200) return response({ code: "GAIA_CO01", id: "x", message: "revision conflict" }, { status: deployStatus, url: okUrl });
+            return response({}, { url: okUrl });
+          }
+          if (endpointPath === "/k/v1/preview/app/deploy.json") {
+            const step = statusSequence[Math.min(state.polls, statusSequence.length - 1)];
+            state.polls += 1;
+            const ids = [...new URL(url).searchParams.values()];
+            return response({ apps: ids.map((id, i) => ({ app: id, status: step[i] })) }, { url: okUrl });
+          }
+          throw new Error(`Unexpected synthetic request ${options.method} ${endpointPath}`);
+        },
+      });
+      return { client, state };
+    };
+    const noWait = async () => {};
+
+    // success: reads revisions, POSTs exactly those revisions, polls until SUCCESS, no secrets, no revert
+    let { client: deployClient, state: deployState } = await makeDeployClient({
+      statusSequence: [["PROCESSING", "PROCESSING"], ["SUCCESS", "PROCESSING"], ["SUCCESS", "SUCCESS"]],
+    });
+    const deployed = await deployApps({ client: deployClient, apps: ["12", "13"], wait: noWait });
+    assert.equal(deployed.ok, true);
+    assert.deepEqual(deployed.results.map((r) => [r.app, r.status, r.previewRevision]), [["12", "SUCCESS", "7"], ["13", "SUCCESS", "4"]]);
+    assert.deepEqual(deployState.posts, [{ apps: [{ app: "12", revision: "7" }, { app: "13", revision: "4" }] }]);
+    assert.ok(!JSON.stringify(deployState.posts).includes("revert"));
+    assert.equal(deployState.polls, 3);
+    assert.doesNotMatch(JSON.stringify(deployed), /fixture-password|fixture-user|X-Cybozu/u);
+
+    // FAIL and CANCEL are final and reported per App (ok false)
+    ({ client: deployClient } = await makeDeployClient({ statusSequence: [["SUCCESS", "FAIL"]] }));
+    const failed = await deployApps({ client: deployClient, apps: ["12", "13"], wait: noWait });
+    assert.equal(failed.ok, false);
+    assert.deepEqual(failed.results.map((r) => r.status), ["SUCCESS", "FAIL"]);
+    ({ client: deployClient } = await makeDeployClient({ statusSequence: [["CANCEL", "SUCCESS"]] }));
+    assert.equal((await deployApps({ client: deployClient, apps: ["12", "13"], wait: noWait })).results[0].status, "CANCEL");
+
+    // timeout: bounded, clear message, per-App state attached
+    ({ client: deployClient } = await makeDeployClient({ statusSequence: [["PROCESSING", "SUCCESS"]] }));
+    let clock = 0;
+    const timedOut = await deployApps({
+      client: deployClient, apps: ["12", "13"], timeoutMs: 5000, pollIntervalMs: 2000,
+      wait: async (ms) => { clock += ms; }, now: () => clock,
+    }).catch((error) => error);
+    assert.match(timedOut.message, /still not final after 5 seconds[\s\S]*before any retry/u);
+    assert.equal(timedOut.code, "DEPLOY_TIMEOUT");
+    assert.equal(timedOut.results[0].status, "PROCESSING");
+
+    // Kintone refuses a stale revision: error surfaced, no polling
+    ({ client: deployClient, state: deployState } = await makeDeployClient({ deployStatus: 409 }));
+    await assert.rejects(deployApps({ client: deployClient, apps: ["12", "13"], wait: noWait }), /HTTP 409 \(GAIA_CO01\)/u);
+    assert.equal(deployState.polls, 0);
+
+    // App not bound in the authorization: guard refuses the POST (no deploy request sent)
+    ({ client: deployClient, state: deployState } = await makeDeployClient({ limits: deployLimits(["12"]) }));
+    await assert.rejects(deployApps({ client: deployClient, apps: ["12", "13"], wait: noWait }), /outside the explicit app\/operation/u);
+    assert.equal(deployState.posts.length, 0);
+
+    // revert (and any extra key) refused by the guard
+    ({ client: deployClient, state: deployState } = await makeDeployClient());
+    await assert.rejects(
+      deployClient.request("/k/v1/preview/app/deploy.json", { method: "POST", body: { apps: [{ app: "12", revision: "7" }], revert: true } }),
+      /revert is refused/u,
+    );
+    await assert.rejects(
+      deployClient.request("/k/v1/preview/app/deploy.json", { method: "POST", body: { apps: [{ app: "12", revision: "7", revert: true }] } }),
+      /outside the explicit app\/operation/u,
+    );
+    await assert.rejects(
+      deployClient.request("/k/v1/preview/app/deploy.json", { method: "PUT", body: { apps: [{ app: "12", revision: "7" }] } }),
+      /outside the explicit app\/operation/u,
+    );
+    assert.equal(deployState.posts.length, 0);
+
+    // authorization: missing file, expired, over 24h span, malformed limits, wrong operation
+    await assert.rejects(
+      loadMutationAuthorization({ repositoryRoot: testRoot, project: projectSlug, authorizationFile: "missing.json", tenantOrigin, environment, operation: "app.deploy" }),
+      /existing regular, non-symlink file/u,
+    );
+    await assert.rejects(
+      loadDeployApproval(deployLimits(), { issuedAt: new Date(Date.now() - 7200_000).toISOString(), expiresAt: new Date(Date.now() - 3600_000).toISOString() }),
+      /expired/u,
+    );
+    await assert.rejects(
+      loadDeployApproval(deployLimits(), { issuedAt: new Date(Date.now() - 1000).toISOString(), expiresAt: new Date(Date.now() + 30 * 3600_000).toISOString() }),
+      /at most 24 hours/u,
+    );
+    await assert.rejects(loadDeployApproval({ apps: [] }), /Deploy authorization limits/u);
+    await assert.rejects(loadDeployApproval({ apps: ["12", "12"] }), /Deploy authorization limits/u);
+    await assert.rejects(loadDeployApproval(deployLimits(), { approvalReference: "" }), /approval reference/u);
+    await assert.rejects(loadDeployApproval(deployLimits(), { operation: "plugin.install" }), /does not match/u);
+    // a stage authorization cannot deploy
+    const stageContext = await loadApproval(approvalRecord());
+    const stageClient = createKintoneRestClient({ env, mutationContext: stageContext, fetchImpl: async () => { throw new Error("must not send"); } });
+    await assert.rejects(
+      stageClient.request("/k/v1/preview/app/deploy.json", { method: "POST", body: { apps: [{ app: "47", revision: "1" }] } }),
+      /outside the explicit app\/operation/u,
+    );
+
+    // record builder
+    const deployRecord = buildAuthorizationRecord({
+      operation: "app.deploy", project: projectSlug, tenantOrigin, environment, approvalReference: "chat approval", deployApps: ["13", "12", "13"],
+    });
+    assert.equal(deployRecord.app, null);
+    assert.deepEqual(deployRecord.limits, { apps: ["12", "13"] });
+    assert.throws(() => buildAuthorizationRecord({ operation: "app.deploy", project: "p", tenantOrigin, environment, approvalReference: "r", deployApps: [] }), /one or more distinct positive App ids/u);
+    assert.throws(() => buildAuthorizationRecord({ operation: "app.deploy", project: "p", tenantOrigin, environment, approvalReference: "r", deployApps: ["x"] }), /positive App ids/u);
+    assert.throws(() => buildAuthorizationRecord({ operation: "app.deploy", project: "p", tenantOrigin, environment, approvalReference: "r", appId: "5", deployApps: ["5"] }), /not a single App/u);
+    assert.throws(() => buildAuthorizationRecord({ operation: "app.deploy", project: "p", tenantOrigin, environment, approvalReference: "r", deployApps: ["5"], validityHours: 25 }), /at most 24 hours/u);
+  }
+
+  // --- F37 field ACL: fields inside a table are refused before any PUT ---
+  {
+    const acl = await import("../platform/ke-kintone-mcp/scripts/lib/acl-stage.mjs");
+    const properties = {
+      Amount: { type: "NUMBER" },
+      Lines: { type: "SUBTABLE", fields: { line_total: { type: "NUMBER" }, line_note: { type: "SINGLE_LINE_TEXT" } } },
+    };
+    const config = acl.validateAclConfig("field", {
+      rights: [{ code: "line_total", entities: [{ entity: { type: "GROUP", code: "staff" }, accessibility: "READ" }] }],
+    });
+    assert.throws(() => acl.validateAclFields(config, properties), /"line_total" is inside the table "Lines"[\s\S]*do not support fields inside a table/u);
+    acl.validateAclFields(acl.validateAclConfig("field", { rights: [{ code: "Amount", entities: [{ entity: { type: "GROUP", code: "staff" }, accessibility: "READ" }] }] }), properties);
+    const rawConfig = { rights: [{ code: "line_total", entities: [{ entity: { type: "GROUP", code: "staff" }, accessibility: "READ" }] }] };
+    const limits = acl.buildAclLimits("field", rawConfig);
+    const context = await loadApproval(approvalRecord({ operation: acl.ACL_KINDS.field.operation, limits }));
+    const puts = [];
+    const client = createKintoneRestClient({
+      env, mutationContext: context, maxReadRetries: 0,
+      fetchImpl: async (url, options) => {
+        if (options.method !== "GET") puts.push(url.pathname);
+        return url.pathname.endsWith("/form/fields.json")
+          ? response({ properties })
+          : response({ revision: "3", rights: [] });
+      },
+    });
+    await assert.rejects(
+      acl.stageAcl({ client, apiRoot: "/k/v1", appId, kind: "field", rawConfig, limits: context.limits, actingUser: env.KINTONE_USERNAME }),
+      /inside the table "Lines"/u,
+    );
+    assert.deepEqual(puts, []);
+  }
+
+  // --- F42 authorize:write argument errors name the actual flag ---
+  {
+    const { assertKnownFlags, assertAuthorizationFileName, argumentList } = await import("../platform/ke-kintone-mcp/scripts/lib/cli-args.mjs");
+    const spec = { valued: ["name", "app", "operation"], boolean: ["replace-existing"] };
+    const argv = (...items) => ["node", "script.mjs", ...items];
+    assertKnownFlags(argv("--name", "a.json", "--app=5", "--replace-existing"), spec);
+    assert.throws(() => assertKnownFlags(argv("--nme", "a.json"), spec), /Unknown flag --nme[\s\S]*Allowed flags: --name/u);
+    assert.throws(() => assertKnownFlags(argv("--name"), spec), /--name needs a value/u);
+    assert.throws(() => assertKnownFlags(argv("--name", "--app", "5"), spec), /--name needs a value/u);
+    assert.throws(() => assertKnownFlags(argv("--replace-existing=yes"), spec), /--replace-existing is a switch/u);
+    assert.throws(() => assertKnownFlags(argv("stray"), spec), /Unexpected argument "stray"/u);
+    assert.throws(() => assertAuthorizationFileName("r7d-process-1793"), /--name must be a JSON file name ending in \.json[\s\S]*Got "r7d-process-1793"/u);
+    assertAuthorizationFileName("r7d-process-1793.json");
+    assert.deepEqual(argumentList(argv("--app", "12", "--app=13,14"), "app"), ["12", "13", "14"]);
+    // the loader names --authorization and shows the value received
+    await assert.rejects(
+      loadMutationAuthorization({ repositoryRoot: testRoot, project: projectSlug, authorizationFile: "bad name", tenantOrigin, environment, appId, operation: "process-management.stage" }),
+      /--authorization must be a JSON filename[\s\S]*got "bad name"/u,
+    );
+    // end to end: the CLI exits with the flag-specific message before any tenant call
+    const cli = spawnSync(
+      process.execPath,
+      [path.join(repositoryRoot, "platform", "ke-kintone-mcp", "scripts", "create-write-authorization.mjs"), "--operation", "app.deploy", "--name", "no-extension", "--bogus", "1"],
+      { encoding: "utf8", env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, WINDIR: process.env.WINDIR } },
+    );
+    assert.equal(cli.status, 1);
+    assert.match(cli.stderr, /Unknown flag --bogus/u);
+    const cli2 = spawnSync(
+      process.execPath,
+      [path.join(repositoryRoot, "platform", "ke-kintone-mcp", "scripts", "create-write-authorization.mjs"), "--operation", "app.deploy", "--name", "no-extension"],
+      { encoding: "utf8", env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, WINDIR: process.env.WINDIR } },
+    );
+    assert.equal(cli2.status, 1);
+    assert.match(cli2.stderr, /--name must be a JSON file name ending in \.json/u);
   }
 
   assert.throws(

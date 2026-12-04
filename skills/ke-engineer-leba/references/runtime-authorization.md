@@ -64,7 +64,7 @@ See `views-reports-plugins.md`.
 Use `guestSpace: null` for a normal App or its string ID for a Guest
 Space. The record's operation is exactly one of `app-customization.stage`,
 `process-management.stage`, `views.stage`, `reports.stage`,
-`app-plugins.stage`, `plugin.install`, `app-acl.stage`, `field-acl.stage` or
+`app-plugins.stage`, `plugin.install`, `app.deploy`, `app-acl.stage`, `field-acl.stage` or
 `record-acl.stage`.
 
 ACL stage commands (`app-acl:stage`, `field-acl:stage`, `record-acl:stage`) additionally
@@ -79,6 +79,23 @@ and may use `--target <desktop|mobile>`; Process Management needs
 `--config <path>`. Add `--guest-space <id>` only for an approved Guest Space.
 The command checks that its target and content hash match the record before a
 write. Staging does not deploy the App.
+
+`app.deploy` has no single App: the record's `app` is `null` and
+`limits.apps` lists the exact App ids that may be deployed (create it with
+`--operation app.deploy --app 12 --app 13` or `--app 12,13`; no `--guest-space`,
+no `--config`). Validity is at most 24 hours and an `approvalReference` is
+required; the guard refuses any App not in the list and any request body other
+than `{apps:[{app, revision}]}` (so `revert: true` is refused). Run it with:
+
+```
+npm --prefix platform/ke-kintone-mcp run authorize:write -- --operation app.deploy --project <slug> --environment <env> --app <id>[,<id>...] --approval-reference "<ref>"
+npm --prefix platform/ke-kintone-mcp run app:deploy -- --project <slug> --environment <env> --authorization <file.json> --app <id>[,<id>...] [--timeout-seconds 120]
+```
+
+Use the MCP deploy tool first when the host exposes it. `app:deploy` prints a
+per-App `SUCCESS`/`FAIL`/`CANCEL` result; exit code 1 on `FAIL`/`CANCEL`/timeout.
+After a timeout the deploy may still be running: read the status again before
+any retry.
 
 ## Creating the record with the helper
 

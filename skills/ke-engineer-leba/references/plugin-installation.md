@@ -54,7 +54,11 @@ This Kit has guarded helpers for adjacent steps:
   is not implemented; it needs separate scope and impact review. Do not reuse
   another operation's authorization or generate ad-hoc credential headers.
   Use the administration UI via Playwright only as a fallback when REST is not
-  permitted (for example 403 and no administrator login is available).
+  permitted (for example 403 and no administrator login is available). In the
+  UI fallback (Kintone administration > Plug-ins > Import, path
+  `/k/admin/system/plugin/`) the Import dialog's Browse button is a hidden file
+  input, so a normal click times out: use Playwright `setInputFiles` on
+  `input[type=file]` (for example `input[type=file][accept=".zip"]`) instead.
 
 ## Supported platform operations
 
@@ -115,8 +119,12 @@ materially changed terms, payment, login or CAPTCHA requirements need the
 appropriate user action; do not bypass them.
 
 The official download form redirects to the Kintone Plug-in Gallery
-(kintoneapp.com), which offers direct ZIP links. When several ZIPs are offered,
-pick the newest version that the page marks as current. Use the official product page and visible Gallery/download links. Record
+(kintoneapp.com), which offers direct ZIP links (observed live: the package is
+not emailed; the Gallery page appears right after the form is accepted). On the
+HubSpot form the radio choice may need a second click pass and the Terms
+checkbox must be clicked separately from the radio. When several ZIPs are
+offered (for example two versions), pick the newest version that the page marks
+as current and record that version number with the source URL. Use the official product page and visible Gallery/download links. Record
 release/version, package type, source and hash; a manual PDF is not the plugin
 ZIP. Inspect the package without executing its code locally. Preserve the
 original ZIP for Kintone upload and keep binaries outside the shared Kit.

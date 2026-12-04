@@ -83,6 +83,8 @@ For each newly created App, record the icon (default preset kept, or the
 user-provided key and its read-back/released evidence, or an explicit blocker). Reused App icons
 are unchanged unless approved. Stage icons before the first deploy when possible.
 
+Synthetic records: the Kit has no record-create helper. Create them with the MCP record tools when available, otherwise through the browser UI, with test-data approval on a `test` target.
+
 Sample-data status: `NOT REQUESTED`, `OFFERED - AWAITING APPROVAL`, `DECLINED`,
 or `APPROVED / CREATED` with the actual execution state distinguished. Record
 Apps/environment, quantities, scenarios, approval reference and created IDs
@@ -95,7 +97,7 @@ after release/icon verification, offer once and wait unless already requested.
 | Read-back | Staged settings match approved scope |  |
 | Safety | No unintended deletion; complete workflow payload where applicable |  |
 | Deploy approval | Target classification, approver and approval reference; production/unknown names production, exact App/operation/data scope |  |
-| Deployment | Revision and final `SUCCESS` state |  |
+| Deployment | Revision and final `SUCCESS` state (MCP deploy first; `app:deploy` is the REST channel when MCP deploy is unavailable) |  |
 | App link | Output of the safe `app:url` command |  |
 | Runtime | Playwright evidence ID or explicit `BLOCKED` reason |  |
 | Mit Quick Verification | Result and evidence |  |

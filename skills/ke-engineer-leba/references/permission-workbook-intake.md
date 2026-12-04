@@ -245,6 +245,7 @@ helpers read the pre-live baseline, merge, and preserve unlisted entries.
    - Record: `{"rights":[{"filterCond":"Status = \"Open\"","entities":[{"entity":{"type":"GROUP","code":"<code>"},"viewable":true,"editable":false,"deletable":false,"includeSubs":false}]}],"remove":[{"filterCond":"...","entity":{...}}]}`
      (`"filterCond": ""` = all records). Rule order matters: existing rules keep
      their position, new rules are appended in config order; reordering is not supported.
+   Field permissions cannot target a field inside a table (SUBTABLE): `field-acl:stage` refuses it before any PUT with a message naming the field and its table. Do not list table-inner fields in a field config; see `kintone-permission-model.md`.
    The merge key is the entity (app), field code plus entity (field), or
    filterCond plus entity (record). Every unlisted baseline entry is preserved unchanged.
    **Ordering (first matching entry wins).** Read `kintone-permission-model.md` first for the

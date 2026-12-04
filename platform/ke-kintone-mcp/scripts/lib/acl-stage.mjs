@@ -329,7 +329,19 @@ export function validateAclLimits(kind, limits) {
 /** Field codes of field ACL entries must exist in the pre-live form. */
 export function validateAclFields(config, properties) {
   const known = new Set(Object.keys(properties ?? {}));
+  const insideTable = new Map();
+  for (const [tableCode, property] of Object.entries(properties ?? {})) {
+    if (property?.type === "SUBTABLE") {
+      for (const innerCode of Object.keys(property.fields ?? {})) insideTable.set(innerCode, tableCode);
+    }
+  }
   for (const item of config.items) {
+    if (item.code !== undefined && !known.has(item.code) && insideTable.has(item.code)) {
+      throw new Error(
+        `Field "${item.code}" is inside the table "${insideTable.get(item.code)}". Kintone field permissions do not support fields inside a table, so no field permission was written. ` +
+          "Remove it from the field permission config, or move the field out of the table, or control access with record or App permissions.",
+      );
+    }
     if (item.code !== undefined && !known.has(item.code)) {
       throw new Error(`Field ACL references a field that does not exist in the pre-live App: ${item.code}.`);
     }

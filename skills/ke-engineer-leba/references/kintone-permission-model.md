@@ -18,7 +18,7 @@ Rules not stated in those pages are marked **unverified**.
 | Space (Space Apps only) | Who can enter the Space | A private Space blocks non-members regardless of App permissions (help: app_rights). |
 | App | View / Add / Edit / Delete records, Manage app, Import, Export | Edit/Delete require View (API). |
 | Record | View / Edit / Delete per `filterCond` rule | Edit/Delete require View (API). |
-| Field | READ / WRITE / NONE per field | Not settable for Label, Blank space, Border, Record number, table-inner fields (help: field_rights). |
+| Field | READ / WRITE / NONE per field | Not settable for Label, Blank space, Border, Record number, table-inner fields (help: field_rights). A field inside a table (SUBTABLE) cannot have a field permission at all: `field-acl:stage` refuses it before any write (live Run 7, F37). Control access to such data through App/record permissions or by moving the field out of the table. |
 
 - Treat effective access as the INTERSECTION: a lower layer can only restrict,
   never grant more than the App layer gives. (**unverified** as one stated

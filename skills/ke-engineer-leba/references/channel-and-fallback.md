@@ -56,6 +56,18 @@ staged customization by PUT/GET revision, target, type, filename, content
 type, size, and preservation of existing entries rather than requiring the
 GET `fileKey` to equal the upload key. Never deploy when this read-back fails.
 
+Deploy: use the MCP deploy tool first when the host exposes it. When it does
+not (for example a delegated/sub-agent session), `app:deploy` is the REST
+channel: `authorize:write --operation app.deploy --app <id>[,<id>...]` (the
+authorization binds the App ids, at most 24 hours, with an `approvalReference`)
+then `app:deploy --project --environment --authorization --app`. It reads each
+App's current pre-live revision and sends that revision, so a concurrent change
+fails instead of deploying something unreviewed; it polls
+`GET /k/v1/preview/app/deploy.json` until `SUCCESS`, `FAIL` or `CANCEL` within a
+bounded timeout and prints a per-App result. It never sends `revert: true`
+(which would discard the staged changes). The separate deployment approval
+still applies.
+
 Process Management is also available through official REST APIs even when MCP
 does not expose it. For the REST path, read the pre-live workflow,
 preserve every status/action outside the approved scope, update with the latest

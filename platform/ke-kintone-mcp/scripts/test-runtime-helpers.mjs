@@ -328,14 +328,26 @@ import { validateNewStateKeys } from "./lib/process-management-verification.mjs"
     actions: [{ name: "Finish", from: "New", to: "Done", filterCond: "" }],
   };
   validateProcessConfig(base);
+  // F36: Kintone rejected a CREATOR first-status assignee live; only blank is accepted there.
+  for (const entity of [{ type: "CREATOR" }, { type: "FIELD_ENTITY", code: "Created_by" }]) {
+    assert.throws(
+      () =>
+        validateProcessConfig({
+          ...base,
+          states: {
+            ...base.states,
+            New: { ...base.states.New, assignee: { type: "ONE", entities: [{ entity, includeSubs: false }] } },
+          },
+        }),
+      /first status "New" must have a blank assignee[\s\S]*Created by field or leave it blank/u,
+    );
+  }
+  // a later status may still use CREATOR
   validateProcessConfig({
     ...base,
     states: {
       ...base.states,
-      New: {
-        ...base.states.New,
-        assignee: { type: "ONE", entities: [{ entity: { type: "CREATOR" }, includeSubs: false }] },
-      },
+      Done: { ...base.states.Done, assignee: { type: "ONE", entities: [{ entity: { type: "CREATOR" }, includeSubs: false }] } },
     },
   });
   assert.throws(
@@ -350,7 +362,7 @@ import { validateNewStateKeys } from "./lib/process-management-verification.mjs"
           },
         },
       }),
-    /initial state assignee must be/u,
+    /first status "New" must have a blank assignee/u,
   );
   assert.throws(
     () =>

@@ -12,6 +12,7 @@ import {
 import { fileURLToPath } from "node:url";
 import { aclKindForOperation } from "./lib/acl-stage.mjs";
 import { checkBaselineBeforeAuthorization } from "./lib/authorization-preflight.mjs";
+import { argumentList, assertAuthorizationFileName, assertKnownFlags } from "./lib/cli-args.mjs";
 
 function argument(name) {
   const index = process.argv.indexOf(`--${name}`);
@@ -21,6 +22,15 @@ function argument(name) {
 }
 
 async function main() {
+  assertKnownFlags(process.argv, {
+    valued: [
+      "operation", "project", "environment", "app", "guest-space", "approval-reference", "valid-hours", "target",
+      "config", "file", "zip", "name", "removed-states", "removed-actions-json", "removed-views-json",
+      "removed-reports-json", "broaden-everyone-json",
+    ],
+    boolean: ["replace-existing"],
+  });
+  if (argument("name") !== undefined) assertAuthorizationFileName(argument("name"));
   const operation = argument("operation");
   const project = argument("project");
   const environment = argument("environment");
@@ -35,8 +45,12 @@ async function main() {
         "Only create this file after the user approved this exact project/tenant/environment/App/operation.",
     );
   }
-  const tenantScope = operation === "plugin.install";
-  if (tenantScope) {
+  const deployApps = operation === "app.deploy" ? argumentList(process.argv, "app") : [];
+  const tenantScope = operation === "plugin.install" || operation === "app.deploy";
+  if (operation === "app.deploy") {
+    if (!deployApps.length) throw new Error("--app is required for app.deploy (one or more App ids: --app 12 --app 13 or --app 12,13).");
+    if (guestSpaceId !== null) throw new Error("app.deploy does not support --guest-space.");
+  } else if (tenantScope) {
     if (appId !== undefined || guestSpaceId !== null) {
       throw new Error("plugin.install is tenant-scope: do not pass --app or --guest-space.");
     }
@@ -82,6 +96,8 @@ async function main() {
       removedActions,
     });
     preflight = { kind: "process", config: JSON.parse(await readFile(absolute, "utf8")) };
+  } else if (operation === "app.deploy") {
+    record = buildAuthorizationRecord({ ...common, deployApps });
   } else if (operation === "plugin.install") {
     const zipPath = argument("zip");
     if (!zipPath) throw new Error("--zip is required for plugin.install (project-relative path to the plug-in ZIP).");
@@ -121,7 +137,7 @@ async function main() {
     }
   } else {
     throw new Error(
-      "--operation must be process-management.stage, app-customization.stage, views.stage, reports.stage, app-plugins.stage, plugin.install, app-acl.stage, field-acl.stage or record-acl.stage.",
+      "--operation must be process-management.stage, app-customization.stage, views.stage, reports.stage, app-plugins.stage, plugin.install, app.deploy, app-acl.stage, field-acl.stage or record-acl.stage.",
     );
   }
 
@@ -146,7 +162,7 @@ async function main() {
   const stamp = new Date().toISOString().replace(/[-:]/gu, "").slice(0, 13).toLowerCase();
   const fileName =
     argument("name") ??
-    `approval-${stamp}-${tenantScope ? "tenant" : `app${appId}`}-${operation.split(".")[0]}.json`;
+    `approval-${stamp}-${operation === "app.deploy" ? `apps${deployApps.join("_")}`.slice(0, 40) : tenantScope ? "tenant" : `app${appId}`}-${operation.split(".")[0]}.json`;
   const recordPath = path.join(directory, fileName);
   await writeFile(recordPath, `${JSON.stringify(record, null, 2)}\n`, {
     flag: "wx",
@@ -158,7 +174,7 @@ async function main() {
       authorizationFile: fileName,
       tenantOrigin: tenant.origin,
       environment,
-      appId,
+      appId: tenantScope ? null : appId,
       guestSpaceId,
       operation,
     });
@@ -172,11 +188,12 @@ async function main() {
         created: `projects/${project}/private/authorization/${fileName}`,
         operation,
         app: tenantScope ? null : appId,
+        ...(operation === "app.deploy" ? { apps: record.limits.apps } : {}),
         expiresAt: record.expiresAt,
         limits: record.limits,
         ...(warnings.length ? { warnings } : {}),
         next: tenantScope
-          ? `Pass --authorization ${fileName} to plugins:install.`
+          ? `Pass --authorization ${fileName} to ${operation === "app.deploy" ? "app:deploy" : "plugins:install"}.`
           : `Pass --authorization ${fileName} to the stage command.`,
       },
       null,

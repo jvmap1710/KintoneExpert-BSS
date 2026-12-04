@@ -66,7 +66,7 @@ channel-exception approval; the usual exact App/operation/scope/environment
 approval and deploy/delete/test-data gates still apply); **3** Playwright, only
 when neither MCP nor REST can do it, stating the gap first. Record the tier in
 the "Execution channel" of each inventory row. Operations the published MCP
-supports (Space/App creation, fields, layout, records, deploy) are tier 1.
+supports (Space/App creation, fields, layout, records, deploy) are tier 1. When the active host does not expose the MCP deploy tool, `app:deploy` (tier 2) is the REST channel; when it does expose it, use MCP deploy first.
 
 ## Known MCP capability gaps with a guarded Kit helper
 
@@ -87,4 +87,6 @@ them with this channel in the inventory instead of `UNRESOLVED`:
 | Workflow assignees (Process Management) | 2 | Kit REST helper | `process:stage` / `process-management.stage` (not the ACL helpers) | `process-management.md` |
 | Read views / reports / App plug-ins (IDs, order) | 2 | Kit REST helper, read-only, no authorization | `views:read`, `reports:read`, `plugins:read` (`--preview` for pre-live) | `views-reports-plugins.md` |
 | Plug-in needed for a requirement | 2 then 3 | `plugins:installed` check, then `plugins:stage` + browser configuration; if not installed, the approved-plan download flow (ask the user for form details and consent), then `plugins:install` (tenant-scope `plugin.install` authorization) | `plugins:installed`, `plugins:install`, `plugins:stage` | `plugin-installation.md`, `native-plugin-configuration.md` |
+| Deploy App settings (pre-live to live) when the MCP deploy tool is not available in the host (for example a delegated/sub-agent session) | 2 | Kit REST helper: reads each pre-live revision, deploys exactly that revision (a concurrent change fails instead of releasing something unreviewed), polls to `SUCCESS`/`FAIL`/`CANCEL`; never `revert`. Multi-App `app.deploy` authorization binds the App ids | `app:deploy` / `app.deploy` (use the MCP deploy tool first when the host exposes it) | `runtime-authorization.md` |
+| Create synthetic records | 1 then 3 | The Kit has no record-create helper. Use the MCP record tools when the host exposes them; otherwise the browser UI via Playwright. Test-data approval and a `test` target classification are required either way | none | `build-and-deploy-template.md` |
 | Plug-in settings, plug-in removal | 3 | Plug-in settings UI via Playwright (browser writes follow the same approval scope) | none (REST cannot do it) | `views-reports-plugins.md` |

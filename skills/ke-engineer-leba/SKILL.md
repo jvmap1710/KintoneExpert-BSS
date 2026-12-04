@@ -183,7 +183,9 @@ filters. Follow `references/capability-inventory.md` (all rules apply).
    "Environment safety" in `AGENTS.md`; unknown targets are production.
 5. Read settings back, summarize app ID and pending changes, then obtain the
    required confirmation before deployment.
-6. Poll deployment until `SUCCESS`. Never print or commit credentials,
+6. Deploy with the MCP deploy tool when the host exposes it, otherwise with the
+   guarded REST helper `app:deploy` (`references/runtime-authorization.md`).
+   Poll deployment until `SUCCESS`. Never print or commit credentials,
    tokens, or personal Kintone data.
 7. After `SUCCESS`, return the exact clickable App URL generated from the
    configured base URL with the safe `app:url` command. Never guess a tenant

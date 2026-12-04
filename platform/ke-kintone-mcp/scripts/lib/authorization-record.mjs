@@ -40,6 +40,7 @@ export function buildAuthorizationRecord({
   removedReports = [],
   pluginsConfig,
   pluginInstall,
+  deployApps,
   aclConfig,
   broadenedEveryone = [],
 }) {
@@ -95,11 +96,20 @@ export function buildAuthorizationRecord({
       configSha256: sha256Hex(bytes),
       maxFileBytes: bytes.byteLength,
     };
+  } else if (operation === "app.deploy") {
+    // Multi-App scope: no single App on the record; limits.apps is the exact bound list.
+    if (appId !== null && appId !== undefined) throw new Error("app.deploy binds Apps through --app list, not a single App ID.");
+    if (guestSpaceId !== null) throw new Error("app.deploy does not support guest spaces; deploy guest-space Apps with MCP or the admin UI.");
+    const apps = [...new Set((deployApps ?? []).map(String))];
+    if (!apps.length || apps.length > 50 || !apps.every((id) => /^[1-9]\d*$/u.test(id))) {
+      throw new Error("app.deploy needs one or more distinct positive App ids (--app 12 --app 13 or --app 12,13).");
+    }
+    limits = { apps: apps.sort((a, b) => Number(a) - Number(b)) };
   } else if (aclKindForOperation(operation)) {
     limits = buildAclLimits(aclKindForOperation(operation), structuredClone(aclConfig), { broadenedEveryone });
   } else {
     throw new Error(
-      "--operation must be process-management.stage, app-customization.stage, views.stage, reports.stage, app-plugins.stage, plugin.install, app-acl.stage, field-acl.stage or record-acl.stage.",
+      "--operation must be process-management.stage, app-customization.stage, views.stage, reports.stage, app-plugins.stage, plugin.install, app.deploy, app-acl.stage, field-acl.stage or record-acl.stage.",
     );
   }
   const issuedAt = new Date(now - 1000);
