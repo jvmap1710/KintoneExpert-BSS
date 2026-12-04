@@ -17,6 +17,16 @@ host-neutral; this table maps the host-specific mechanics.
 
 ## Rules that apply on both hosts
 
+- Codex trust: Codex loads the project `.codex/config.toml` (MCP servers) only
+  when the project is **trusted**, and `codex exec` has no trust step. Open the
+  install directory in the interactive Codex app or CLI, trust it, then check
+  `/mcp`. MCP on the Codex app is not yet verified live in this release.
+- Codex sandbox network: the Kit's REST helpers need network access to the
+  tenant, and Codex's default sandbox has network off. Codex will ask to run the
+  command outside the sandbox; the user approves it, still under the Kit's
+  approval rules. Do not recommend enabling network access by default, and do
+  not change the `.codex/config.toml` defaults to work around it.
+
 - If the kintone MCP server shows `CONNECTION_CLOSED` or a failed status
   (Claude Code only shows that text when the launcher refuses to start), run
   `node scripts/ke-readiness.mjs` and report its reason. The launcher also writes

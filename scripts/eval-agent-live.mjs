@@ -14,10 +14,11 @@ const selectedIds =
 if (args.includes("--help") || args.includes("-h")) {
   console.log(
     [
-      "Usage: node scripts/eval-agent-live.mjs --confirm-live [--host codex|claude] [--limit N] [--case id,id]",
+      "Usage: node scripts/eval-agent-live.mjs --confirm-live [--host codex|claude] [--model id] [--limit N] [--case id,id]",
       "  --host          Agent host to evaluate (default: codex).",
       "                  codex:  codex exec (read-only sandbox, output schema)",
       "                  claude: claude -p --output-format json --permission-mode plan",
+      "  --model         Optional model id forwarded to the host (codex: -m, claude: --model).",
       "  --confirm-live  Required; live runs call the host agent and may cost money.",
     ].join("\n"),
   );
@@ -27,6 +28,11 @@ const hostIndex = args.indexOf("--host");
 const host = hostIndex >= 0 ? args[hostIndex + 1] : "codex";
 if (!["codex", "claude"].includes(host)) {
   throw new Error(`Unknown --host "${host}"; expected codex or claude.`);
+}
+const modelIndex = args.indexOf("--model");
+const model = modelIndex >= 0 ? args[modelIndex + 1] : undefined;
+if (modelIndex >= 0 && !/^[A-Za-z0-9._:-]+$/u.test(model ?? "")) {
+  throw new Error('Invalid --model id; use only letters, digits, ".", "_", ":" and "-".');
 }
 if (!args.includes("--confirm-live")) {
   throw new Error(`Live ${host} eval requires --confirm-live.`);
@@ -100,7 +106,7 @@ function extractRoutingJson(text) {
 async function runClaude(prompt) {
   const stdout = await spawnHost(
     "claude",
-    ["-p", "--output-format", "json", "--permission-mode", "plan"],
+    ["-p", "--output-format", "json", "--permission-mode", "plan", ...(model ? ["--model", model] : [])],
     prompt,
   );
   const envelope = JSON.parse(stdout);
@@ -111,6 +117,7 @@ async function runClaude(prompt) {
 function runCodex(prompt, output) {
   const baseArgs = [
     "exec",
+    ...(model ? ["-m", model] : []),
     "--ephemeral",
     "--sandbox",
     "read-only",

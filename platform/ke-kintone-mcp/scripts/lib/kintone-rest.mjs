@@ -1139,14 +1139,19 @@ export function createKintoneRestClient({
               signal: controller.signal,
               redirect: "error",
             });
-          } catch {
+          } catch (fetchError) {
+            const networkText = `${fetchError?.code ?? ""} ${fetchError?.cause?.code ?? ""} ${fetchError?.message ?? ""}`;
+            const networkHint = /ENOTFOUND|ECONNREFUSED|EACCES|EAI_AGAIN|ECONNRESET|ENETUNREACH|EHOSTUNREACH|fetch failed/iu.test(networkText)
+              ? " Hint: no network reached the tenant. If this ran inside a host sandbox (e.g. Codex), approve running the command outside the sandbox or run it in a normal terminal."
+              : "";
             throw new KintoneTransportError(
               normalizedMethod,
               endpointPath,
               `Kintone REST ${normalizedMethod} ${endpointPath} failed before receiving a response` +
                 (readOnly
                   ? "."
-                  : "; write outcome is uncertain. Read back the target state before any retry."),
+                  : "; write outcome is uncertain. Read back the target state before any retry.") +
+                networkHint,
               "ENETWORK",
               !readOnly,
             );

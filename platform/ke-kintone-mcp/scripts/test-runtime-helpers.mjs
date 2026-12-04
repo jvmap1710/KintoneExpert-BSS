@@ -319,6 +319,33 @@ import { validateNewStateKeys } from "./lib/process-management-verification.mjs"
   assert.doesNotMatch(lines.join("\n"), /\n\s+at /u);
 }
 
+// --- Network-failure hint (sandbox) ---
+{
+  const env = { KINTONE_BASE_URL: "https://t.example.invalid", KINTONE_USERNAME: "u", KINTONE_PASSWORD: "p" };
+  const netClient = createKintoneRestClient({
+    env,
+    maxReadRetries: 0,
+    fetchImpl: async () => {
+      throw Object.assign(new TypeError("fetch failed"), { cause: { code: "ENOTFOUND" } });
+    },
+  });
+  await assert.rejects(netClient.request("/k/v1/apps.json"), (error) => {
+    assert.match(error.message, /failed before receiving a response/u);
+    assert.match(error.message, /Hint: no network reached the tenant/u);
+    assert.doesNotMatch(error.message, /Basic |dTpw/u);
+    return true;
+  });
+  const httpClient = createKintoneRestClient({
+    env,
+    maxReadRetries: 0,
+    fetchImpl: async (url) => ({ ok: false, status: 500, url: url.href, text: async () => "{}" }),
+  });
+  await assert.rejects(httpClient.request("/k/v1/apps.json"), (error) => {
+    assert.doesNotMatch(error.message, /Hint:/u);
+    return true;
+  });
+}
+
 // --- Process rules rejected offline (F20) and first-enable keys (F11) ---
 {
   const base = {

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { spawnSync } from "node:child_process";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const cases = JSON.parse(await readFile(path.join(root, "evals", "router-cases.json")));
@@ -32,6 +33,15 @@ for (const route of [
   "expert-consultation",
 ]) {
   assert(routes.has(route), `Eval corpus does not cover ${route}`);
+}
+// --model is validated before any live host call.
+{
+  const script = path.join(root, "scripts", "eval-agent-live.mjs");
+  const bad = spawnSync(process.execPath, [script, "--confirm-live", "--model", "bad id;x"], { encoding: "utf8" });
+  assert.notEqual(bad.status, 0);
+  assert.match(bad.stderr, /Invalid --model id/u);
+  const help = spawnSync(process.execPath, [script, "--help"], { encoding: "utf8" });
+  assert.match(help.stdout, /--model/u);
 }
 console.log(`Router contract eval corpus passed (${cases.length} cases, all routes covered).`);
 
