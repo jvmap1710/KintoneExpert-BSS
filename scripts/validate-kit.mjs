@@ -672,7 +672,7 @@ for (const server of ["playwright", "chrome-devtools"]) {
   }
 }
 // Kintone MCP servers must agree between Claude Code (.mcp.json) and Codex (.codex/config.toml).
-// Shipped template: the single legacy `kintone` server. After `npm run env:sync`
+// Shipped template: the single legacy `kintone` server. After `node scripts/env-sync.mjs`
 // (.codex/ke-env-profiles.json exists): one env-synced `kintone-<name>` per profile in both files.
 {
   let mcpServers = {};
@@ -689,10 +689,10 @@ for (const server of ["playwright", "chrome-devtools"]) {
     }
   } else {
     if (mcpKintone.includes("kintone") || tomlKintone.includes("kintone")) {
-      failures.push("kintone MCP: legacy `kintone` must not coexist with env-synced kintone-<name> servers (run `npm run env:sync`)");
+      failures.push("kintone MCP: legacy `kintone` must not coexist with env-synced kintone-<name> servers (run `node scripts/env-sync.mjs`)");
     }
     if (mcpKintone.join() !== tomlKintone.join() || !mcpKintone.length) {
-      failures.push(`kintone MCP: env-synced servers differ between .mcp.json (${mcpKintone.join(", ") || "none"}) and .codex/config.toml (${tomlKintone.join(", ") || "none"}); run \`npm run env:sync\``);
+      failures.push(`kintone MCP: env-synced servers differ between .mcp.json (${mcpKintone.join(", ") || "none"}) and .codex/config.toml (${tomlKintone.join(", ") || "none"}); run \`node scripts/env-sync.mjs\``);
     }
   }
 }
@@ -722,7 +722,7 @@ for (const server of ["playwright", "chrome-devtools"]) {
   }
   if (deny.some((rule) => /\.env\.\*|\.env\*|\.env\.example/u.test(rule))) failures.push(".claude/settings.json: a deny rule would also block .env.example (deny beats allow)");
   const builder = await readText("scripts/build-npm-kit.mjs");
-  for (const shipped of ['"platform", "claude", "settings.json"', 'relative: ".claude/settings.json"', '"scripts/hooks"']) {
+  for (const shipped of ['"platform", "claude", "settings.json"', 'relative: ".claude/settings.json"', '"scripts/hooks"', '"scripts/audit-verify.mjs"', '"scripts/env-sync.mjs"']) {
     if (!builder.includes(shipped)) failures.push(`build-npm-kit.mjs: payload must include ${shipped}`);
   }
   const guide = (await readText("skills/ke-engineer-leba/references/production-guard.md")).split(/\r?\n/u).length;

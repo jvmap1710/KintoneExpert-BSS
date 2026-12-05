@@ -139,11 +139,24 @@ export async function loadSnapshot(dir) {
 }
 
 const KEYED = { "form-fields.json": "properties", "views.json": "views", "reports.json": "reports" };
-const strip = (value) => {
+// fileKey of uploaded customization files differs between live and preview reads; it is not a real change.
+const dropFileKeys = (value) => {
+  if (Array.isArray(value)) return value.map(dropFileKeys);
+  if (value === null || typeof value !== "object") return value;
+  return Object.fromEntries(Object.entries(value).filter(([key]) => key !== "fileKey").map(([key, item]) => [key, dropFileKeys(item)]));
+};
+const strip = (value, file) => {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return value;
   const { revision: _revision, ...rest } = value;
-  return rest;
+  return file === "customization.json" ? dropFileKeys(rest) : rest;
 };
+const MAX_CHANGED_KEYS = 10;
+
+/** Fresh in-memory read of one App for app:diff --to live|preview. -> area data. */
+export async function readDiffTarget({ client, app, target }) {
+  if (target !== "live" && target !== "preview") throw new Error("--to must be live, preview or a snapshot directory.");
+  return (await readAppAreas({ client, app, preview: target === "preview" })).data;
+}
 
 /** Per-area diff of two sets of area data. -> { areas: {file: {added,removed,changed}|{changed:bool}}, skipped:[file] } */
 export function diffAreas(from, to) {
@@ -151,8 +164,8 @@ export function diffAreas(from, to) {
   const skipped = [];
   for (const file of new Set([...Object.keys(from), ...Object.keys(to)])) {
     if (!(file in from) || !(file in to)) { skipped.push(file); continue; }
-    const a = strip(from[file]);
-    const b = strip(to[file]);
+    const a = strip(from[file], file);
+    const b = strip(to[file], file);
     const key = KEYED[file];
     if (key) {
       const left = a?.[key] ?? {};
@@ -163,7 +176,12 @@ export function diffAreas(from, to) {
       const otherEqual = isDeepStrictEqual({ ...a, [key]: null }, { ...b, [key]: null });
       areas[file] = { added, removed, changed, ...(otherEqual ? {} : { otherChanged: true }) };
     } else {
-      areas[file] = { changed: !isDeepStrictEqual(a, b) };
+      const changed = !isDeepStrictEqual(a, b);
+      const isObject = (item) => item !== null && typeof item === "object" && !Array.isArray(item);
+      const keys = changed && isObject(a) && isObject(b)
+        ? [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((name) => !isDeepStrictEqual(a[name], b[name]))
+        : [];
+      areas[file] = { changed, ...(keys.length ? { changedKeys: keys.slice(0, MAX_CHANGED_KEYS) } : {}) };
     }
   }
   return { areas, skipped };
@@ -181,7 +199,7 @@ export function diffSummary(diff, label) {
       lines.push(`  ${name}: +${item.added.length}${names(item.added)} -${item.removed.length}${names(item.removed)} ~${item.changed.length}${names(item.changed)}${item.otherChanged ? " other settings changed" : ""}`);
     } else if (item.changed) {
       changedAreas += 1;
-      lines.push(`  ${name}: changed`);
+      lines.push(`  ${name}: changed${item.changedKeys?.length ? ` (${item.changedKeys.join(", ")})` : ""}`);
     }
   }
   const skipped = diff.skipped.length ? `; not compared (unreadable on one side): ${diff.skipped.map((f) => f.replace(/\.json$/u, "")).join(", ")}` : "";
@@ -192,7 +210,7 @@ export function diffSummary(diff, label) {
 export async function readRecordsForBackup({ client, app, query = "", fields = [] }) {
   if (!isAppId(app)) throw new Error("App ID must be a positive integer.");
   const base = String(query ?? "").trim();
-  if (/\b(limit|offset)\b/iu.test(base)) throw new Error("--query must not contain limit/offset (the backup pages by itself).");
+  if (/\b(limit|offset)\b/iu.test(base)) throw new Error("--query must not contain limit/offset (the backup pages by itself). Use a filter such as '$id <= 5'.");
   const fieldQuery = fields.map((field, index) => `&fields[${index}]=${encodeURIComponent(field)}`).join("");
   const url = (suffix) => `/k/v1/records.json?app=${app}&query=${encodeURIComponent(`${base} ${suffix}`.trim())}${fieldQuery}&totalCount=true`;
   const head = await client.request(url("limit 1"));

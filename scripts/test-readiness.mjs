@@ -138,6 +138,8 @@ try {
   assert.match(find(twoProfiles, "Profile PROD").detail, /role=production .*auth=token.*apps=120:deploy,121:read/u);
   assert.equal(find(twoProfiles, "Host PROD"), undefined);
   assert.equal(find(twoProfiles, ".mcp.json").status, "READY");
+  assert.match(find(twoProfiles, ".mcp.json").detail, /kintone-prod, kintone-test/u);
+  assert.doesNotMatch(find(twoProfiles, ".mcp.json").detail, /^kintone, /u);
   assert.equal(find(twoProfiles, ".codex/config.toml").status, "READY");
   assert.equal(find(twoProfiles, "Auth method"), undefined);
   assert.doesNotMatch(JSON.stringify(twoProfiles), /SECRETPW-TEST|SECRETTOKEN-PROD/u);
@@ -153,7 +155,7 @@ try {
   assert.equal(find(unsynced, "Sync TEST"), undefined);
   assert.match(find(unsynced, "Stale servers").detail, /kintone-old/u);
   assert.equal(find(unsynced, "Legacy server").status, "WARN");
-  assert.ok(unsynced.asks.some((text) => /npm run env:sync/u.test(text) && /restart/u.test(text)));
+  assert.ok(unsynced.asks.some((text) => /node scripts\/env-sync\.mjs/u.test(text) && /restart/u.test(text)));
   rmSync(path.join(full, ".codex", "ke-env-profiles.json"));
   assert.equal(find(await runReadiness({ root: full, env: claude, ...noChrome }), "env:sync").status, "WARN");
   write(full, ".mcp.json", mcpWith("kintone-prod", "kintone-test"));

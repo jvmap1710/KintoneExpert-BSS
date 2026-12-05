@@ -56,25 +56,30 @@ npm --prefix platform/ke-kintone-mcp run authorize:write -- --profile PROD --pro
 
 ## Checkpoint, backup, revert (commands print one line per App; full data goes to files)
 
+Run every command below from the Kit root as `npm --prefix platform/ke-kintone-mcp run <name> -- <flags>` (no root package.json in an installed Kit).
+
 - **Snapshot (automatic):** `authorize:write` on a production profile first runs `app:snapshot` for every `--app` and stores
   `snapshots: {app: {dir, manifestSha256, revision}}` in the ticket. Unreadable areas (e.g. plug-ins 403) are listed and the
   ticket is still created: the snapshot is then INCOMPLETE; customization file bodies are never downloaded; plug-in settings are UI-only.
   Manual: `npm --prefix platform/ke-kintone-mcp run app:snapshot -- --project S --profile P --app 120 [--preview]`.
   Files: `projects/S/private/snapshots/<PROFILE>/<app>/<ts>-rev<N>/` + `manifest.json` (sha256 per file). GET only, <= 4 parallel.
-- **Diff:** `app:diff -- --from <snapshotDir> --to live|<snapshotDir>` prints counts per area, writes `diff.json`. Run it after a stage to review.
+- **Diff:** `app:diff -- --from <snapshotDir> --to live|preview|<snapshotDir> --profile P` prints counts (and the changed keys per area), writes `diff.json`.
+  The automatic snapshot is `source: live`: after a preview (staged) change check it with `--from <auto snapshot> --to preview`; after deploy use `--to live`.
 - **Records backup:** `update-records`, `update-statuses`, `delete-records` on production need `recordsBackup: {app: sha256}` in the ticket,
-  or the hook denies. Add `--records-query "<query>"` to `authorize:write` (auto-runs `records:backup`) or pass one or more
+  or the hook denies. Add `--records-query '<query>'` (e.g. `'$id <= 5'`; `limit`/`offset` are refused) to `authorize:write` (auto-runs `records:backup`) or pass one or more
   `--records-backup <file>` made by `records:backup -- --project S --profile P --app 120 --query "<q>"` (max 10,000 records, else refused).
   `add-records`, `add-record-comment` and settings tools need no backup. Backups hold record data: private/, never commit or print.
-- **Revert staged changes (not deployed yet):** `authorize:write -- --operation app.revert --profile P --project S --app 120 ...`, then
-  `app:deploy -- ... --authorization <file> --app 120 --revert`. It only discards preview changes; it cannot deploy. Restore of live
-  settings from a snapshot is not in rc.1.
+- **Revert staged changes (not deployed yet):** two commands, same `npm --prefix platform/ke-kintone-mcp run` prefix:
+  `authorize:write -- --operation app.revert --environment production --profile P --project S --app 120 --approval-reference "<date + short user quote>"`
+  (prints the ticket file name), then
+  `app:deploy -- --project S --environment production --profile P --authorization <file name> --app 120 --revert`.
+  It only discards preview changes; it cannot deploy. Restore of live settings from a snapshot is not in rc.1.
 
 ## Audit
 
 - Hash-chained JSONL: `projects/<active>/private/audit/YYYY-MM-DD.jsonl` (else `.tmp/audit/`). Hooks log every production call and every
   deny/write (test-profile reads are skipped); REST helpers log mutations. Lines hold operator, profile, tool, App ids, decision, ticket
-  hash, input hash, result. Never record values, passwords or tokens. Check with `npm run audit:verify` (exit 1 names the broken line).
+  hash, input hash, result. Never record values, passwords or tokens. Check with `node scripts/audit-verify.mjs` (exit 1 names the broken line).
 - Limits: REST max 4 in flight (`KE_MAX_CONCURRENCY` <= 10), GET retried on 429/503, writes never retried; deploy poll times out at 5 min
   and a timeout is NOT success: read the status before retrying. MCP failures may log no result line (hook sees the call, not the error).
 

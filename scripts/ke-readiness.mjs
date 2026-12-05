@@ -190,7 +190,7 @@ function checkHost(root, items) {
         ? item("Host config", ".mcp.json", "BLOCKED", "invalid JSON", restoreAsk)
         : missing.length
           ? item("Host config", ".mcp.json", "MISSING", `servers missing: ${missing.join(", ")}`, restoreAsk)
-          : item("Host config", ".mcp.json", "READY", "kintone, playwright, chrome-devtools configured (Claude Code)"),
+          : item("Host config", ".mcp.json", "READY", `${Object.keys(servers).filter((name) => /^(kintone(-.+)?|playwright|chrome-devtools)$/u.test(name)).join(", ")} configured (Claude Code)`),
     );
   }
 
@@ -235,7 +235,7 @@ function mcpServerNames(root) {
 }
 
 function checkProfiles({ root, env, state, envPath, items }) {
-  const syncAsk = "run `npm run env:sync` (node scripts/env-sync.mjs), then restart the Claude Code/Codex session once to load the new MCP servers";
+  const syncAsk = "run `node scripts/env-sync.mjs`, then restart the Claude Code/Codex session once to load the new MCP servers";
   const profiles = Object.values(state.profiles);
   const names = mcpServerNames(root);
   const synced = existsSync(path.join(root, ".codex", "ke-env-profiles.json"));

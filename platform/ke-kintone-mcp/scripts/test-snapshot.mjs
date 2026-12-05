@@ -10,9 +10,10 @@ import { verifyAuditDirectory } from "../../../scripts/lib/audit-log.mjs";
 import { buildAuthorizationRecord } from "./lib/authorization-record.mjs";
 import { DEPLOY_TIMEOUT_MS, deployApps, revertApps } from "./lib/app-deploy.mjs";
 import {
-  MAX_BACKUP_RECORDS, SNAPSHOT_AREAS, checkpointForTicket, diffAreas, diffSummary, loadSnapshot, readAppAreas,
+  MAX_BACKUP_RECORDS, SNAPSHOT_AREAS, checkpointForTicket, diffAreas, diffSummary, loadSnapshot, readAppAreas, readDiffTarget,
   readRecordsForBackup, snapshotLine, takeSnapshot, writeRecordsBackup,
 } from "./lib/app-snapshot.mjs";
+import { recordsBackupProblem } from "./lib/access-policy.mjs";
 import { createKintoneRestClient, loadMutationAuthorization, resolveConcurrency } from "./lib/kintone-rest.mjs";
 
 const origin = "https://fixture-tenant.example";
@@ -113,7 +114,7 @@ await assert.rejects(readAppAreas({ client: mock({}).client, app: "x" }), /posit
   const diff = diffAreas(base, next);
   assert.deepEqual(diff.areas["form-fields.json"], { added: ["Notes"], removed: ["Qty"], changed: ["Title"] });
   assert.deepEqual(diff.areas["views.json"], { added: [], removed: [], changed: ["All"] });
-  assert.deepEqual(diff.areas["layout.json"], { changed: true });
+  assert.deepEqual(diff.areas["layout.json"], { changed: true, changedKeys: ["layout"] });
   assert.deepEqual(diff.areas["reports.json"], { added: [], removed: [], changed: [] });
   assert.deepEqual(diff.areas["process-management.json"], { changed: false });
   const summary = diffSummary(diff, "app 120 rev 57 -> live");
@@ -307,6 +308,39 @@ async function revertContext(apps = ["12", "13"], operation = "app.revert") {
   assert.match(timedOut.message, /still not final after 300 seconds/u);
   assert.equal(timedOut.results[0].status, "PROCESSING", "timeout is not success");
   ok("deploy poll backs off 1s,2s,4s,8s,10s,10s; 5 minute timeout is an error, not success");
+}
+
+// --- F5 fileKey noise, changed keys; F6 --to preview; F7 records backup on production tickets ---
+{
+  const custom = (fileKey) => ({ revision: "1", desktop: { js: [{ type: "FILE", file: { fileKey, name: "a.js", contentType: "text/javascript", size: "10" } }, { type: "URL", url: "https://x.example/a.js" }], css: [] } });
+  const same = diffAreas({ "customization.json": custom("key-live") }, { "customization.json": custom("key-preview") });
+  assert.equal(same.areas["customization.json"].changed, false, "fileKey-only difference is not a change");
+  assert.equal(diffSummary(same, "x").split("\n")[0], "x: no difference");
+  const realSize = custom("k"); realSize.desktop.js[0].file.size = "11";
+  assert.equal(diffAreas({ "customization.json": custom("k") }, { "customization.json": realSize }).areas["customization.json"].changed, true);
+  const description = diffAreas({ "general-settings.json": { revision: "1", name: "A", description: "old" } }, { "general-settings.json": { revision: "2", name: "A", description: "new" } });
+  assert.deepEqual(description.areas["general-settings.json"], { changed: true, changedKeys: ["description"] });
+  assert.match(diffSummary(description, "x"), /general-settings: changed \(description\)/u);
+  const many = Object.fromEntries(Array.from({ length: 15 }, (_, i) => [`k${i}`, i]));
+  assert.equal(diffAreas({ "a.json": {} }, { "a.json": many }).areas["a.json"].changedKeys.length, 10);
+  ok("F5 fileKey is ignored in diff; real changes list their top-level keys (max 10)");
+
+  const { client, calls } = mock(appRoutes());
+  await readDiffTarget({ client, app: "120", target: "preview" });
+  assert.ok(calls.length > 0 && calls.every((call) => call.method === "GET" && call.path.startsWith("/k/v1/preview/")), "preview target reads /preview/ only");
+  const live = mock(appRoutes());
+  await readDiffTarget({ client: live.client, app: "120", target: "live" });
+  assert.ok(live.calls.every((call) => !call.path.includes("/preview/")));
+  await assert.rejects(readDiffTarget({ client, app: "120", target: "later" }), /--to must be live, preview/u);
+  ok("F6 app:diff --to preview reads preview settings in memory (GET only); live stays live");
+
+  const tools = ["kintone-update-records", "kintone-update-form-fields"];
+  assert.match(recordsBackupProblem({ role: "production", tools, hasBackup: false }), /--records-query '<query>' \(e\.g\. '\$id <= 5'/u);
+  assert.equal(recordsBackupProblem({ role: "production", tools, hasBackup: true }), null);
+  assert.equal(recordsBackupProblem({ role: "test", tools, hasBackup: false }), null);
+  assert.equal(recordsBackupProblem({ role: "production", tools: ["kintone-update-form-fields"], hasBackup: false }), null);
+  await assert.rejects(readRecordsForBackup({ client: mock({}).client, app: "120", query: "limit 5" }), /\$id <= 5/u);
+  ok("F7 production ticket with update-records needs a records backup (test profile and other tools unaffected)");
 }
 
 await rm(tmp, { recursive: true, force: true });

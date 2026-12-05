@@ -114,6 +114,13 @@ function ticketHint({ profile, project, apps, tool }) {
     `${appPart} --tools ${scope}${backup} --approval-reference "<lời anh>"`
   );
 }
+/** Production tickets with record-changing tools need a records backup; fail before the ticket exists. -> error text or null. */
+export function recordsBackupProblem({ role, tools, hasBackup }) {
+  if (role !== "production" || hasBackup) return null;
+  const needing = tools.filter((tool) => BACKUP_TOOLS.includes(tool));
+  if (!needing.length) return null;
+  return `Production ticket with ${needing.map((tool) => tool.replace(/^kintone-/u, "")).join(", ")} needs a records backup. Add --records-query '<query>' (e.g. '$id <= 5'; limit/offset are not allowed) or --records-backup <file> made by records:backup.`;
+}
 const isDeleteTool = (tool) => DELETE_TOOLS.includes(tool);
 
 export function ticketBaseProblem(record, { profile, project, now }) {

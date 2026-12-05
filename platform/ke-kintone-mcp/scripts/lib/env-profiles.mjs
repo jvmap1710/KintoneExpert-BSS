@@ -190,7 +190,7 @@ export function parseProfiles(values = {}) {
   for (const key of Object.keys(values)) {
     if (values[key] === undefined) continue;
     if (key === "KE_ACTIVE_ENV") {
-      throw new ProfileError("KE_ACTIVE_ENV is no longer used: every profile is available at once. Delete it, then run `npm run env:sync` and restart the session.");
+      throw new ProfileError("KE_ACTIVE_ENV is no longer used: every profile is available at once. Delete it, then run `node scripts/env-sync.mjs` and restart the session.");
     }
     if (!key.startsWith("KE_ENV_")) continue;
     const match = KEY_PATTERN.exec(key);

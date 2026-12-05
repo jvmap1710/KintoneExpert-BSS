@@ -51,7 +51,7 @@ async function main() {
     }
     for (const profile of Object.values(state.profiles)) console.log(`  ${summarizeProfile(profile)} auth=${profile.auth.kind}`);
     console.log(`Configuration looks valid (${Object.keys(state.profiles).length} profiles). Pass --profile NAME to check one profile. No connection test was run.`);
-    console.log("Run `npm run env:sync` after changing profiles, then restart the session once.");
+    console.log("Run `node scripts/env-sync.mjs` after changing profiles, then restart the session once.");
     return;
   }
   let baseUrl;

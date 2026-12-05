@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { aclKindForOperation } from "./lib/acl-stage.mjs";
 import { checkBaselineBeforeAuthorization } from "./lib/authorization-preflight.mjs";
 import { argumentList, assertAuthorizationFileName, assertKnownFlags } from "./lib/cli-args.mjs";
-import { MCP_CHANGE_OPERATION, TICKET_DEFAULT_HOURS, expandTicketTools } from "./lib/access-policy.mjs";
+import { MCP_CHANGE_OPERATION, TICKET_DEFAULT_HOURS, expandTicketTools, recordsBackupProblem } from "./lib/access-policy.mjs";
 import { appendAudit } from "../../../scripts/lib/audit-log.mjs";
 import { checkpointForTicket, snapshotLine } from "./lib/app-snapshot.mjs";
 
@@ -118,6 +118,12 @@ async function main() {
     const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
     const profileLabel = selected?.name ?? "legacy";
     let recordsBackup = {};
+    const mcpTools = expandTicketTools(String(argument("tools") ?? "").split(","));
+    const backupProblem = recordsBackupProblem({
+      role: selected?.role, tools: mcpTools,
+      hasBackup: argument("records-query") !== undefined || argumentList(process.argv, "records-backup").length > 0,
+    });
+    if (backupProblem) throw new Error(backupProblem);
     // Automatic checkpoint on production: snapshot every listed App (and back up records when --records-query is given).
     if (selected?.role === "production" && deployApps.length) {
       await resolveProjectFile({ project, filePath: "PROJECT.md" }); // validates the project workspace
@@ -143,7 +149,7 @@ async function main() {
     record = buildAuthorizationRecord({
       ...common,
       mcpApps: deployApps,
-      mcpTools: expandTicketTools(String(argument("tools") ?? "").split(",")),
+      mcpTools,
       snapshots: checkpoint?.snapshots,
       recordsBackup,
     });
