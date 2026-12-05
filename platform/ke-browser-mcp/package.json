@@ -5,7 +5,7 @@
   "description": "Browser evidence and diagnostics runtimes for KE Kit",
   "scripts": {
     "mcp:playwright": "node scripts/launch-playwright.mjs",
-    "mcp:chrome-devtools": "chrome-devtools-mcp --no-usage-statistics --no-performance-crux --redact-network-headers"
+    "mcp:chrome-devtools": "chrome-devtools-mcp --isolated --no-usage-statistics --no-performance-crux --redact-network-headers"
   },
   "dependencies": {
     "@playwright/mcp": "0.0.78",
