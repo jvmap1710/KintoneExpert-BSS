@@ -253,7 +253,7 @@ if (
 if (packageJson.scripts?.["mcp:kintone"] !== "node scripts/start-mcp.mjs") {
   failures.push("Kintone package: secure MCP launcher is missing");
 }
-if (packageJson.dependencies?.["@kintone/mcp-server"] !== "1.11.2") {
+if (packageJson.dependencies?.["@kintone/mcp-server"] !== "1.12.0") {
   failures.push("Kintone package: pinned MCP server version changed");
 }
 

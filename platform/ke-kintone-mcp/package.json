@@ -29,7 +29,7 @@
     "mcp:kintone": "node scripts/start-mcp.mjs"
   },
   "dependencies": {
-    "@kintone/mcp-server": "1.11.2"
+    "@kintone/mcp-server": "1.12.0"
   },
   "engines": {
     "node": ">=22"

@@ -1,0 +1,361 @@
+[
+  {
+    "name": "kintone-add-app",
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "inputKeys": [
+      "name",
+      "space"
+    ]
+  },
+  {
+    "name": "kintone-add-form-fields",
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "inputKeys": [
+      "app",
+      "properties",
+      "revision"
+    ]
+  },
+  {
+    "name": "kintone-add-record-comment",
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "inputKeys": [
+      "app",
+      "mentions",
+      "record",
+      "text"
+    ]
+  },
+  {
+    "name": "kintone-add-records",
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "inputKeys": [
+      "app",
+      "records"
+    ]
+  },
+  {
+    "name": "kintone-add-space-from-template",
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "inputKeys": [
+      "fixedMember",
+      "id",
+      "isGuest",
+      "isPrivate",
+      "members",
+      "name"
+    ]
+  },
+  {
+    "name": "kintone-delete-form-fields",
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "inputKeys": [
+      "app",
+      "fields",
+      "revision"
+    ]
+  },
+  {
+    "name": "kintone-delete-records",
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "inputKeys": [
+      "app",
+      "ids",
+      "revisions"
+    ]
+  },
+  {
+    "name": "kintone-delete-space",
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "inputKeys": [
+      "id"
+    ]
+  },
+  {
+    "name": "kintone-deploy-app",
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "inputKeys": [
+      "apps",
+      "revert"
+    ]
+  },
+  {
+    "name": "kintone-download-file",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "inputKeys": [
+      "fileKey",
+      "fileName"
+    ]
+  },
+  {
+    "name": "kintone-get-app",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "inputKeys": [
+      "appId"
+    ]
+  },
+  {
+    "name": "kintone-get-app-deploy-status",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "inputKeys": [
+      "apps"
+    ]
+  },
+  {
+    "name": "kintone-get-apps",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "inputKeys": [
+      "codes",
+      "ids",
+      "limit",
+      "name",
+      "offset",
+      "spaceIds"
+    ]
+  },
+  {
+    "name": "kintone-get-customization",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "inputKeys": [
+      "app",
+      "preview"
+    ]
+  },
+  {
+    "name": "kintone-get-form-fields",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "inputKeys": [
+      "app",
+      "lang",
+      "preview"
+    ]
+  },
+  {
+    "name": "kintone-get-form-layout",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "inputKeys": [
+      "app",
+      "preview"
+    ]
+  },
+  {
+    "name": "kintone-get-general-settings",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "inputKeys": [
+      "app",
+      "lang",
+      "preview"
+    ]
+  },
+  {
+    "name": "kintone-get-process-management",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "inputKeys": [
+      "app",
+      "lang",
+      "preview"
+    ]
+  },
+  {
+    "name": "kintone-get-record-comments",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "inputKeys": [
+      "app",
+      "limit",
+      "offset",
+      "order",
+      "record"
+    ]
+  },
+  {
+    "name": "kintone-get-records",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "inputKeys": [
+      "app",
+      "fields",
+      "filters",
+      "limit",
+      "offset",
+      "orderBy"
+    ]
+  },
+  {
+    "name": "kintone-get-space",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "inputKeys": [
+      "id"
+    ]
+  },
+  {
+    "name": "kintone-search",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "inputKeys": [
+      "createdAfter",
+      "createdBefore",
+      "creators",
+      "excludeScopes",
+      "includeSynonyms",
+      "limit",
+      "pageToken",
+      "query",
+      "scopes",
+      "sort",
+      "types"
+    ]
+  },
+  {
+    "name": "kintone-update-form-fields",
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "inputKeys": [
+      "app",
+      "properties",
+      "revision"
+    ]
+  },
+  {
+    "name": "kintone-update-form-layout",
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "inputKeys": [
+      "app",
+      "layout",
+      "revision"
+    ]
+  },
+  {
+    "name": "kintone-update-general-settings",
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "inputKeys": [
+      "app",
+      "description",
+      "enableBulkDeletion",
+      "enableComments",
+      "enableDuplicateRecord",
+      "enableInlineRecordEditing",
+      "enableThumbnails",
+      "firstMonthOfFiscalYear",
+      "icon",
+      "name",
+      "numberPrecision",
+      "revision",
+      "theme",
+      "titleField"
+    ]
+  },
+  {
+    "name": "kintone-update-records",
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "inputKeys": [
+      "app",
+      "records"
+    ]
+  },
+  {
+    "name": "kintone-update-space",
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "inputKeys": [
+      "fixedMember",
+      "id",
+      "isPrivate",
+      "name",
+      "permissions",
+      "showAnnouncement",
+      "showAppList",
+      "showMemberList",
+      "showRelatedLinkList",
+      "showThreadList",
+      "useMultiThread"
+    ]
+  },
+  {
+    "name": "kintone-update-statuses",
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "inputKeys": [
+      "app",
+      "records"
+    ]
+  }
+]

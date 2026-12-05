@@ -29,6 +29,7 @@ const payload = [
   "platform/ke-kintone-mcp/attachments/.gitkeep",
   "platform/ke-kintone-mcp/package-lock.json",
   "platform/ke-kintone-mcp/package.json",
+  "platform/ke-kintone-mcp/tool-inventory.json",
   "platform/ke-kintone-mcp/scripts",
   "projects/_template/PROJECT.md",
   "projects/_template/TEAM-NOTES.md",
