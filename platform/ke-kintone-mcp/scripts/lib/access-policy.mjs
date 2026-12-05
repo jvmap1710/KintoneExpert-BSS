@@ -2,12 +2,15 @@
 // Pure: no file or network access. The hook supplies lazy loaders for tickets and PROJECT.md,
 // so a test-role profile never touches the disk beyond .env, the session file and the inventory.
 // Deny reasons are one short actionable line (<= ~200 chars).
+import { createHash } from "node:crypto";
 import { findTarget } from "../../../../scripts/lib/project-targets.mjs";
 import { levelAtLeast, profileFingerprint, resolveAccess } from "./env-profiles.mjs";
 
 export const MCP_CHANGE_OPERATION = "mcp.change";
 export const TICKET_DEFAULT_HOURS = 8;
 export const TICKET_MAX_HOURS = 24;
+// Record tools that overwrite or delete data: the production ticket must carry a records backup per App.
+export const BACKUP_TOOLS = Object.freeze(["kintone-update-records", "kintone-update-statuses", "kintone-delete-records"]);
 const TICKET_MAX_SPAN_MS = TICKET_MAX_HOURS * 3600 * 1000 + 5000;
 
 const ids = (value) => (Array.isArray(value) ? value : value === undefined || value === null ? [] : [value]);
@@ -105,9 +108,10 @@ function ticketHint({ profile, project, apps, tool }) {
   const short = tool.replace(/^kintone-/u, "");
   const scope = isDeleteTool(tool) ? short : "write";
   const appPart = apps.length ? ` --app ${apps.join(",")}` : "";
+  const backup = BACKUP_TOOLS.includes(tool) ? ` --records-query "<query>"` : "";
   return (
     `npm --prefix platform/ke-kintone-mcp run authorize:write -- --profile ${profile.name} --project ${project}` +
-    `${appPart} --tools ${scope} --approval-reference "<lời anh>"`
+    `${appPart} --tools ${scope}${backup} --approval-reference "<lời anh>"`
   );
 }
 const isDeleteTool = (tool) => DELETE_TOOLS.includes(tool);
@@ -143,8 +147,10 @@ export function findCoveringTicket(records, { profile, project, apps, tool, now 
     if (problem) continue;
     const lackApp = apps.find((app) => !record.limits.apps.map(String).includes(app));
     const lackTool = !record.limits.tools.includes(tool);
-    if (!lackApp && !lackTool) return { ok: true, ticket: record };
-    missing = lackApp ? `app ${lackApp}` : `tool ${tool.replace(/^kintone-/u, "")}`;
+    const backups = record.limits.recordsBackup ?? {};
+    const lackBackup = BACKUP_TOOLS.includes(tool) ? apps.find((app) => !/^[a-f0-9]{64}$/u.test(backups[app] ?? "")) : undefined;
+    if (!lackApp && !lackTool && lackBackup === undefined) return { ok: true, ticket: record };
+    missing = lackApp ? `app ${lackApp}` : lackTool ? `tool ${tool.replace(/^kintone-/u, "")}` : `records backup của app ${lackBackup}`;
   }
   const hint = ticketHint({ profile, project, apps, tool });
   if (missing) return { ok: false, reason: `Ticket ${profile.name} chưa gồm ${missing}. Tạo mới: ${hint}` };
@@ -227,6 +233,7 @@ export function decide({ profile, session, tool, input, inventory = null, loadPr
     return blocked(`${profile.name} đã ghi ${writeCount}/${profile.maxWrites} lần (MAX_WRITES) trong phiên. Hỏi anh nâng MAX_WRITES hoặc mở phiên mới.`);
   }
 
+  let ticketSha256 = null;
   if (writes && production) {
     const project = loadProject?.() ?? null;
     if (!project?.slug) {
@@ -238,8 +245,9 @@ export function decide({ profile, session, tool, input, inventory = null, loadPr
       profile, project: project.slug, apps: apps.ids, tool, now,
     });
     if (!verdict.ok) return blocked(verdict.reason);
+    ticketSha256 = createHash("sha256").update(JSON.stringify(verdict.ticket)).digest("hex");
   }
-  return { ...result, allow: true, reason: "ok" };
+  return { ...result, allow: true, reason: "ok", ...(ticketSha256 ? { ticketSha256 } : {}) };
 }
 
 // REST helpers share the level rules. The authorization record is the production ticket there.

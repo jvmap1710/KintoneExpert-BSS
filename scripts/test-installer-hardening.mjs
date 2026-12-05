@@ -820,6 +820,7 @@ try {
     hooks: {
       PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo mine" }] }],
       Stop: [{ hooks: [{ type: "command", command: "echo stop" }] }],
+      PostToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo post" }] }],
     },
     permissions: { allow: ["Bash(ls)"], deny: ["Read(secret.txt)", "Read(**/.env)"] },
   };
@@ -834,6 +835,10 @@ try {
     assert.equal(merged.hooks.PreToolUse.length, 2, "user hook kept, one KE hook group");
     assert.equal(merged.hooks.PreToolUse[0].matcher, "Bash");
     assert.equal(merged.hooks.PreToolUse[1].hooks[0].command, keCommand);
+    assert.equal(merged.hooks.PostToolUse.length, 2, "user PostToolUse hook kept, one KE audit group");
+    assert.equal(merged.hooks.PostToolUse[0].matcher, "Bash");
+    assert.deepEqual(merged.hooks.PostToolUse[1], keSettings.hooks.PostToolUse[0]);
+    assert.match(merged.hooks.PostToolUse[1].hooks[0].command, /ke-audit.mjs/u);
     assert.deepEqual(merged.permissions.allow, ["Bash(ls)"]);
     for (const rule of ["Read(secret.txt)", ...keSettings.permissions.deny]) assert.ok(merged.permissions.deny.includes(rule), rule);
     assert.equal(new Set(merged.permissions.deny).size, merged.permissions.deny.length, "no duplicate deny rules");

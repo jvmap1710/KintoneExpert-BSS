@@ -1,6 +1,7 @@
-// app:deploy - guarded REST deploy of pre-live App settings (MCP deploy is preferred when available). Never reverts.
+// app:deploy - guarded REST deploy of pre-live App settings (MCP deploy is preferred when available).
+// With --revert (operation app.revert, level edit) it only discards the staged preview changes; it never deploys.
 import { argumentList, assertKnownFlags } from "./lib/cli-args.mjs";
-import { deployApps } from "./lib/app-deploy.mjs";
+import { deployApps, revertApps } from "./lib/app-deploy.mjs";
 import {
   createKintoneRestClient,
   loadEffectiveConfig,
@@ -20,11 +21,14 @@ function argument(name) {
 async function main() {
   assertKnownFlags(process.argv, {
     valued: ["project", "environment", "profile", "authorization", "app", "timeout-seconds"],
-    usage: "Usage: app:deploy --project <slug> --environment <env> --authorization <file>.json --app <id>[,<id>...]",
+    boolean: ["revert"],
+    usage: "Usage: app:deploy --project <slug> --environment <env> --authorization <file>.json --app <id>[,<id>...] [--revert]",
   });
   const apps = argumentList(process.argv, "app");
   if (!apps.length) throw new Error("--app is required (one or more App ids: --app 12 --app 13 or --app 12,13).");
-  const timeoutSeconds = Number(argument("timeout-seconds") ?? 120);
+  const revert = process.argv.includes("--revert");
+  const operation = revert ? "app.revert" : "app.deploy";
+  const timeoutSeconds = Number(argument("timeout-seconds") ?? 300);
   if (!Number.isFinite(timeoutSeconds) || timeoutSeconds < 1 || timeoutSeconds > 600) {
     throw new Error("--timeout-seconds must be between 1 and 600.");
   }
@@ -37,7 +41,7 @@ async function main() {
     authorizationFile: argument("authorization"),
     tenantOrigin: tenant.origin,
     environment: argument("environment"),
-    operation: "app.deploy",
+    operation,
   });
   const bound = new Set(mutationContext.limits.apps);
   const outside = apps.filter((id) => !bound.has(id));
@@ -48,7 +52,7 @@ async function main() {
   }
   const client = createKintoneRestClient({ env, allowApiToken: false, mutationContext });
   try {
-    const result = await deployApps({ client, apps, timeoutMs: timeoutSeconds * 1000 });
+    const result = await (revert ? revertApps : deployApps)({ client, apps, timeoutMs: timeoutSeconds * 1000 });
     console.log(JSON.stringify(result, null, 2));
     if (!result.ok) process.exitCode = 1;
   } catch (error) {

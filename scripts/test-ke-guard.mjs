@@ -68,7 +68,7 @@ const capped = (level, role) => (role === "production" && level === "delete" ? "
 const TICKET_ALL = (profile, project = "p1") => buildAuthorizationRecord({
   operation: "mcp.change", project, tenantOrigin: profile.origin, environment: "production", profile: profile.name,
   mcpApps: [120], mcpTools: TOOL_NAMES.filter((name) => levelAtLeast(TOOL_POLICY[name].need === "read" ? "read" : "edit", "edit")),
-  approvalReference: "fixture approval", validityHours: 8,
+  approvalReference: "fixture approval", validityHours: 8, recordsBackup: { 120: "a".repeat(64) },
 });
 const PROJECT_OK = { slug: "p1", targets: [{ app: "120", classification: "production", confirmedBy: "2026-12-01" }] };
 
@@ -140,7 +140,7 @@ const writeTicket = (name, overrides = {}, args = {}) => {
   const profile = parsedKit.PROD;
   const record = buildAuthorizationRecord({
     operation: "mcp.change", project: "p1", tenantOrigin: profile.origin, environment: "production", profile: "PROD",
-    mcpApps: [120], mcpTools: expandTicketTools(["write"]), approvalReference: "fixture approval", validityHours: 8, ...args,
+    mcpApps: [120], mcpTools: expandTicketTools(["write"]), approvalReference: "fixture approval", validityHours: 8, recordsBackup: { 120: "a".repeat(64) }, ...args,
   });
   writeKit(`projects/p1/private/authorization/${name}.json`, JSON.stringify({ ...record, ...overrides }));
 };
@@ -255,6 +255,23 @@ setProject(DEFAULT_ROWS);
 assert.equal(prod("kintone-update-form-fields", { app: 120, properties: {} }, "pm").allow, true);
 ok("PROJECT.md mismatch on production (missing/test/unconfirmed/no project) -> deny; match -> allow");
 
+// WP3a: update/statuses/delete record tools on production need recordsBackup {app: sha256} in the ticket.
+writeTicket("ticket-a", {}, { recordsBackup: undefined });
+const noBackup = prod("kintone-update-records", { app: 120, records: [] }, "bk1");
+denies(noBackup, /chưa gồm records backup của app 120.*--records-query/u, "update-records without backup");
+assert.ok(noBackup.reason.length <= 260, `backup message ${noBackup.reason.length} chars`);
+denies(prod("kintone-update-statuses", { app: 120, records: [] }, "bk1"), /records backup/u, "update-statuses without backup");
+for (const tool of ["kintone-add-records", "kintone-add-record-comment", "kintone-update-form-fields"]) {
+  assert.equal(prod(tool, { app: 120, records: [], record: 1, text: "t", properties: {} }, `bk-${tool}`).allow, true, `${tool} needs no backup`);
+}
+writeTicket("ticket-a", {}, { mcpApps: [120, 121], recordsBackup: { 121: "c".repeat(64) } });
+denies(prod("kintone-update-records", { app: 120, records: [] }, "bk1"), /records backup của app 120/u, "backup for another App");
+writeTicket("ticket-a");
+assert.equal(prod("kintone-update-records", { app: 120, records: [] }, "bk2").allow, true);
+assert.equal(prod("kintone-update-statuses", { app: 120, records: [] }, "bk2").allow, true);
+assert.equal(call("kintone-test", "kintone-update-records", { app: 5, records: [] }).allow, true, "test profile needs no backup");
+ok("RT13 record update/status tools need a recordsBackup per App in the ticket; add-records/comment/settings do not");
+
 // Ticket: --tools write excludes delete tools; explicit delete works; delete-space never on production.
 assert.ok(WRITE_TOOLS.length > 0 && DELETE_TOOLS.every((name) => !WRITE_TOOLS.includes(name)));
 assert.deepEqual(expandTicketTools(["update-form-fields", "kintone-delete-records"]), ["kintone-delete-records", "kintone-update-form-fields"]);
@@ -264,7 +281,7 @@ setProject(DEFAULT_ROWS);
 const delRows = prod("kintone-delete-records", { app: 122, ids: [1] }, "d1");
 denies(delRows, /chưa gồm (app 122|tool delete-records)/u, "write ticket lacks delete");
 rmSync(path.join(kit, "projects/p1/private/authorization/ticket-a.json"));
-writeTicket("ticket-del", {}, { mcpApps: [122], mcpTools: expandTicketTools(["delete-records", "delete-space"]) });
+writeTicket("ticket-del", {}, { mcpApps: [122], mcpTools: expandTicketTools(["delete-records", "delete-space"]), recordsBackup: { 122: "b".repeat(64) } });
 assert.equal(prod("kintone-delete-records", { app: 122, ids: [1] }, "d2").allow, true);
 denies(prod("kintone-delete-space", { id: 44 }, "d2"), /Xóa space bị cấm trên production/u, "delete-space always denied");
 writeTicket("ticket-a");

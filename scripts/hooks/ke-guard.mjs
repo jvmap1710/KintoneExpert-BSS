@@ -44,9 +44,18 @@ async function main() {
   const envText = readText(path.join(root, "platform", "ke-kintone-mcp", ".env"));
   // Same overlay as start-mcp.mjs, so the fingerprint matches what the MCP server computed.
   const parsed = parseProfiles({ ...(envText === null ? {} : parseEnv(envText)), ...process.env });
-  const decisionBase = { ts: new Date().toISOString(), session: String(event.session_id ?? ""), tool: toolName };
-  const finish = async (verdict, profileName) => {
-    try { (await lib("scripts/lib/audit-log.mjs")).appendAudit({ ...decisionBase, profile: profileName ?? null, allow: verdict.allow, reason: verdict.reason }); } catch { /* audit is best effort */ }
+  // Audit: every production call and every deny/write; plain reads on test profiles are skipped to stay light.
+  const finish = async (verdict, profile, extra = {}) => {
+    if (profile?.role === "production" || !verdict.allow || verdict.write) {
+      try {
+        const records = event.tool_input?.records;
+        (await lib("scripts/lib/audit-log.mjs")).appendAudit({
+          phase: "pre", host: "claude", channel: isBrowser ? "browser" : "mcp", tool, profile: profile?.name, role: profile?.role, origin: profile?.origin,
+          apps: verdict.apps, decision: verdict.allow ? "allow" : "deny", reason: verdict.reason, ticketSha256: verdict.ticketSha256,
+          input: event.tool_input, ...(Array.isArray(records) ? { recordCount: records.length } : {}), ...extra,
+        });
+      } catch { /* audit is best effort */ }
+    }
     if (!verdict.allow) out(verdict.reason);
   };
 
@@ -54,19 +63,22 @@ async function main() {
     if (parsed.mode === "legacy") return undefined;
     const url = event.tool_input?.url;
     if (url === undefined || url === null || url === "") return undefined;
-    return finish(policy.decideBrowserUrl({ profiles: Object.values(parsed.profiles), url }), null);
+    let origin = null;
+    try { origin = new URL(String(url)).origin; } catch { /* decideBrowserUrl denies it */ }
+    const owner = Object.values(parsed.profiles).find((item) => item.origin === origin);
+    return finish(policy.decideBrowserUrl({ profiles: Object.values(parsed.profiles), url }), owner, { origin });
   }
 
   if (server === "kintone") {
     if (parsed.mode === "legacy") return undefined; // beta.2 behaviour
-    return finish({ allow: false, reason: "server `kintone` cũ nhưng .env dùng profile: chạy `node scripts/env-sync.mjs` rồi restart session." }, null);
+    return finish({ allow: false, reason: "server `kintone` cũ nhưng .env dùng profile: chạy `node scripts/env-sync.mjs` rồi restart session." }, undefined);
   }
   const registry = readJson(path.join(root, ".codex", "ke-env-profiles.json"));
   const listed = registry?.profiles?.find?.((item) => item?.server === server)?.name;
   const name = listed ?? Object.keys(parsed.profiles).find((candidate) => serverNameForProfile(candidate) === server);
   const profile = name ? parsed.profiles[name] : undefined;
   if (!profile || serverNameForProfile(profile.name) !== server) {
-    return finish({ allow: false, reason: `server "${server.slice(0, 40)}" không có profile trong .env (unknown server). Chạy: node scripts/env-sync.mjs` }, null);
+    return finish({ allow: false, reason: `server "${server.slice(0, 40)}" không có profile trong .env (unknown server). Chạy: node scripts/env-sync.mjs` }, undefined);
   }
 
   const inventoryList = readJson(path.join(root, "platform", "ke-kintone-mcp", "tool-inventory.json"));
@@ -99,10 +111,12 @@ async function main() {
       writeFileSync(counterFile, `${JSON.stringify({ counts: { ...counts, [profile.name]: (Number(counts[profile.name]) || 0) + 1 } })}\n`, "utf8");
     } catch { /* cap is best effort */ }
   }
-  return finish(verdict, profile.name);
+  return finish(verdict, profile);
 }
 
 main().catch((error) => {
   // Any internal error on a guarded tool means deny (fail closed).
-  out(`lỗi nội bộ (internal error: ${String(error?.message ?? error).slice(0, 80)}), chặn để an toàn.`);
+  const reason = `lỗi nội bộ (internal error: ${String(error?.message ?? error).slice(0, 80)}), chặn để an toàn.`;
+  out(reason);
+  return lib("scripts/lib/audit-log.mjs").then((audit) => audit.appendAudit({ phase: "pre", host: "claude", tool: "(internal error)", decision: "deny", reason })).catch(() => {});
 }).finally(() => { process.exitCode = 0; });

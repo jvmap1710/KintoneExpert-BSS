@@ -61,6 +61,8 @@ personal Kintone data in tracked files or terminal output.
 - A production write needs the user to name production in the approval, then ONE ticket for the
   whole change (`authorize:write -- --profile P --project S --app A,B --tools write|names`, default 8h).
   Never write ticket files by hand, read `.env`, or switch channel to get around a deny.
+- Production tickets auto-snapshot the Apps; record update/status/delete tools need a records backup (`--records-query`).
+  Every production call is audited (`npm run audit:verify`). Revert unreleased changes with `app:deploy --revert`.
 - If the hook denies, follow its one-line reason. Details, loaded only for production work:
   `skills/ke-engineer-leba/references/production-guard.md`.
 

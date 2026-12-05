@@ -7,6 +7,14 @@
           { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/scripts/hooks/ke-guard.mjs\"" }
         ]
       }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "mcp__kintone.*|mcp__playwright__.*|mcp__chrome-devtools__.*",
+        "hooks": [
+          { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/scripts/hooks/ke-audit.mjs\"" }
+        ]
+      }
     ]
   },
   "permissions": {
@@ -29,6 +37,8 @@
       "Edit(scripts/hooks/**)",
       "Edit(platform/ke-kintone-mcp/scripts/lib/access-policy.mjs)",
       "Edit(projects/*/private/authorization/**)",
+      "Edit(projects/*/private/audit/**)",
+      "Edit(.tmp/audit/**)",
       "Bash(cat *.env)",
       "Bash(type *.env)",
       "Bash(Get-Content *.env)"

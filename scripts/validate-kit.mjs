@@ -45,6 +45,11 @@ for (const required of [
   "scripts/env-sync.mjs",
   "scripts/test-env-sync.mjs",
   "scripts/hooks/ke-guard.mjs",
+  "scripts/hooks/ke-audit.mjs",
+  "scripts/audit-verify.mjs",
+  "scripts/test-ke-audit.mjs",
+  "platform/ke-kintone-mcp/scripts/test-snapshot.mjs",
+  "platform/ke-kintone-mcp/scripts/lib/app-snapshot.mjs",
   "scripts/lib/audit-log.mjs",
   "scripts/test-ke-guard.mjs",
   "platform/claude/settings.json",
@@ -258,7 +263,7 @@ if (
 }
 if (
   packageJson.scripts?.["test:runtime"] !==
-  "node scripts/test-env-profiles.mjs && node scripts/test-runtime-helpers.mjs && node ../../scripts/test-runtime-hardening.mjs"
+  "node scripts/test-env-profiles.mjs && node scripts/test-runtime-helpers.mjs && node scripts/test-snapshot.mjs && node ../../scripts/test-runtime-hardening.mjs"
 ) {
   failures.push("Kintone package: isolated runtime regression suite is missing");
 }
@@ -707,8 +712,12 @@ for (const server of ["playwright", "chrome-devtools"]) {
   for (const matcher of ["mcp__kintone.*", "mcp__playwright__.*", "mcp__chrome-devtools__.*"]) {
     if (!guard.includes(matcher) || !guard.includes("scripts/hooks/ke-guard.mjs")) failures.push(`.claude/settings.json: PreToolUse guard must cover ${matcher}`);
   }
+  const audit = JSON.stringify(settings.hooks?.PostToolUse ?? []);
+  for (const matcher of ["mcp__kintone.*", "mcp__playwright__.*", "mcp__chrome-devtools__.*"]) {
+    if (!audit.includes(matcher) || !audit.includes("scripts/hooks/ke-audit.mjs")) failures.push(`.claude/settings.json: PostToolUse audit must cover ${matcher}`);
+  }
   const deny = settings.permissions?.deny ?? [];
-  for (const rule of ["Read(**/.env)", "Edit(**/.env)", "Edit(.claude/settings.json)", "Edit(scripts/hooks/**)"]) {
+  for (const rule of ["Read(**/.env)", "Edit(**/.env)", "Edit(.claude/settings.json)", "Edit(scripts/hooks/**)", "Edit(projects/*/private/audit/**)"]) {
     if (!deny.includes(rule)) failures.push(`.claude/settings.json: permissions.deny must include ${rule}`);
   }
   if (deny.some((rule) => /\.env\.\*|\.env\*|\.env\.example/u.test(rule))) failures.push(".claude/settings.json: a deny rule would also block .env.example (deny beats allow)");

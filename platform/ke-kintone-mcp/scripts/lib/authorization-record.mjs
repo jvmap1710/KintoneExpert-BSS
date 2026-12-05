@@ -45,6 +45,8 @@ export function buildAuthorizationRecord({
   deployApps,
   mcpApps,
   mcpTools,
+  snapshots,
+  recordsBackup,
   aclConfig,
   broadenedEveryone = [],
 }) {
@@ -102,13 +104,13 @@ export function buildAuthorizationRecord({
       configSha256: sha256Hex(bytes),
       maxFileBytes: bytes.byteLength,
     };
-  } else if (operation === "app.deploy") {
+  } else if (operation === "app.deploy" || operation === "app.revert") {
     // Multi-App scope: no single App on the record; limits.apps is the exact bound list.
-    if (appId !== null && appId !== undefined) throw new Error("app.deploy binds Apps through --app list, not a single App ID.");
-    if (guestSpaceId !== null) throw new Error("app.deploy does not support guest spaces; deploy guest-space Apps with MCP or the admin UI.");
+    if (appId !== null && appId !== undefined) throw new Error(`${operation} binds Apps through --app list, not a single App ID.`);
+    if (guestSpaceId !== null) throw new Error(`${operation} does not support guest spaces; use MCP or the admin UI for guest-space Apps.`);
     const apps = [...new Set((deployApps ?? []).map(String))];
     if (!apps.length || apps.length > 50 || !apps.every((id) => /^[1-9]\d*$/u.test(id))) {
-      throw new Error("app.deploy needs one or more distinct positive App ids (--app 12 --app 13 or --app 12,13).");
+      throw new Error(`${operation} needs one or more distinct positive App ids (--app 12 --app 13 or --app 12,13).`);
     }
     limits = { apps: apps.sort((a, b) => Number(a) - Number(b)) };
   } else if (operation === MCP_CHANGE_OPERATION) {
@@ -121,11 +123,29 @@ export function buildAuthorizationRecord({
     const tools = [...new Set(mcpTools ?? [])].sort();
     if (!tools.length || !tools.every((name) => TOOL_POLICY[name])) throw new Error("mcp.change needs known MCP tools (--tools write or tool names).");
     limits = { apps: apps.sort((a, b) => Number(a) - Number(b)), tools };
+    // Checkpoint evidence (not enforced by the hook): per App snapshot dir + manifest hash + revision.
+    if (snapshots && Object.keys(snapshots).length) {
+      limits.snapshots = {};
+      for (const [id, item] of Object.entries(snapshots)) {
+        if (!limits.apps.includes(id) || !/^[a-f0-9]{64}$/u.test(item?.manifestSha256 ?? "") || typeof item.dir !== "string") {
+          throw new Error("mcp.change snapshots must be {app: {dir, manifestSha256, revision}} for listed Apps.");
+        }
+        limits.snapshots[id] = { dir: item.dir, manifestSha256: item.manifestSha256, revision: String(item.revision ?? "unknown") };
+      }
+    }
+    // Records backup per App (enforced by the hook for update/statuses/delete record tools).
+    if (recordsBackup && Object.keys(recordsBackup).length) {
+      limits.recordsBackup = {};
+      for (const [id, hash] of Object.entries(recordsBackup)) {
+        if (!limits.apps.includes(id) || !/^[a-f0-9]{64}$/u.test(hash ?? "")) throw new Error("mcp.change recordsBackup must be {app: sha256} for listed Apps.");
+        limits.recordsBackup[id] = hash;
+      }
+    }
   } else if (aclKindForOperation(operation)) {
     limits = buildAclLimits(aclKindForOperation(operation), structuredClone(aclConfig), { broadenedEveryone });
   } else {
     throw new Error(
-      "--operation must be mcp.change, process-management.stage, app-customization.stage, views.stage, reports.stage, app-plugins.stage, plugin.install, app.deploy, app-acl.stage, field-acl.stage or record-acl.stage.",
+      "--operation must be mcp.change, app.revert, process-management.stage, app-customization.stage, views.stage, reports.stage, app-plugins.stage, plugin.install, app.deploy, app-acl.stage, field-acl.stage or record-acl.stage.",
     );
   }
   const issuedAt = new Date(now - 1000);

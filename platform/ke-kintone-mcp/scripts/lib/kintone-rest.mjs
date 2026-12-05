@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual, parseEnv } from "node:util";
 import { validateProject } from "../../../../scripts/lib/project-state.mjs";
+import { appendAudit } from "../../../../scripts/lib/audit-log.mjs";
 import {
   assertPluginsMutation,
   assertReportsMutation,
@@ -44,7 +45,19 @@ const credentialHeaderNames = new Set([
 const mutationContexts = new WeakMap();
 // Tenant-scope operations have no App and no guest space (authorization.app/guestSpace are null).
 // app.deploy binds a list of App ids in limits.apps instead of a single authorization.app.
-const TENANT_OPERATIONS = new Set(["plugin.install", "app.deploy", MCP_CHANGE_OPERATION]);
+const TENANT_OPERATIONS = new Set(["plugin.install", "app.deploy", "app.revert", MCP_CHANGE_OPERATION]);
+// app.revert discards the staged (preview) changes of the listed Apps; it never deploys.
+const DEPLOY_LIKE = new Set(["app.deploy", "app.revert"]);
+export const DEFAULT_CONCURRENCY = 4;
+export const MAX_CONCURRENCY = 10;
+
+// KE_MAX_CONCURRENCY: default 4, at most 10. Invalid or < 1 falls back to the default.
+export function resolveConcurrency(env = process.env, override) {
+  const raw = override ?? env?.KE_MAX_CONCURRENCY;
+  const value = Number(raw);
+  if (raw === undefined || raw === "" || !Number.isInteger(value) || value < 1) return DEFAULT_CONCURRENCY;
+  return Math.min(value, MAX_CONCURRENCY);
+}
 const MAX_AUTHORIZATION_SPAN_MS = 24 * 3600 * 1000 + 5000;
 
 export async function loadEffectiveConfig({
@@ -433,7 +446,7 @@ function validateLimits(authorization, expectedOperation) {
     ) {
       throw new Error("Plug-in install authorization limits must bind fileName (.zip), configSha256 and maxFileBytes.");
     }
-  } else if (expectedOperation === "app.deploy") {
+  } else if (DEPLOY_LIKE.has(expectedOperation)) {
     if (
       !Array.isArray(limits.apps) ||
       !limits.apps.length ||
@@ -454,6 +467,14 @@ function validateLimits(authorization, expectedOperation) {
       !limits.tools.every((name) => typeof name === "string" && /^kintone-[a-z-]+$/u.test(name))
     ) {
       throw new Error("MCP change authorization limits must bind apps (distinct App ids) and tools (kintone-* names).");
+    }
+    for (const key of ["snapshots", "recordsBackup"]) {
+      if (limits[key] === undefined) continue;
+      const entries = limits[key] && typeof limits[key] === "object" && !Array.isArray(limits[key]) ? Object.entries(limits[key]) : null;
+      const valid = (value) => (key === "recordsBackup" ? /^[a-f0-9]{64}$/u.test(value ?? "") : /^[a-f0-9]{64}$/u.test(value?.manifestSha256 ?? "") && typeof value.dir === "string");
+      if (!entries || !entries.every(([id, value]) => limits.apps.includes(id) && valid(value))) {
+        throw new Error(`MCP change authorization limits.${key} must map listed App ids to ${key === "recordsBackup" ? "sha256" : "{dir, manifestSha256, revision}"}.`);
+      }
     }
   } else if (aclKindForOperation(expectedOperation)) {
     const kind = aclKindForOperation(expectedOperation);
@@ -603,7 +624,7 @@ export async function loadMutationAuthorization({
     throw new Error("Authorization file is not valid JSON.");
   }
   const { issuedAt: recordIssuedAt, expiresAt: recordExpiresAt } = assertActiveAuthorizationRecord(authorization, now);
-  if ((operation === "app.deploy" || operation === MCP_CHANGE_OPERATION) && recordExpiresAt - recordIssuedAt > MAX_AUTHORIZATION_SPAN_MS) {
+  if ((DEPLOY_LIKE.has(operation) || operation === MCP_CHANGE_OPERATION) && recordExpiresAt - recordIssuedAt > MAX_AUTHORIZATION_SPAN_MS) {
     throw new Error("Deploy authorization validity must be at most 24 hours; create a new one with authorize:write.");
   }
   if (
@@ -632,7 +653,7 @@ export async function loadMutationAuthorization({
   const accessProfile = await loadAccessProfile({ root, envFilePath, profile });
   if (operation !== MCP_CHANGE_OPERATION) {
     const access = decideRest({
-      profile: accessProfile, operation, environment, app: appId, apps: operation === "app.deploy" ? limits.apps : [],
+      profile: accessProfile, operation, environment, app: appId, apps: DEPLOY_LIKE.has(operation) ? limits.apps : [],
     });
     if (!access.allow) throw new Error(access.reason);
   }
@@ -648,6 +669,7 @@ export async function loadMutationAuthorization({
     limits,
   });
   mutationContexts.set(context, {
+    root: canonicalRepositoryRoot,
     authorizationPath: canonicalFilePath,
     authorizationDirectory: canonicalAuthorizationPath,
     authorizationHash: sha256(authorizationBytes),
@@ -944,7 +966,7 @@ async function authorizeMutation({ context, endpoint, method, body, actingUser }
     operation: context.operation,
     environment: context.environment,
     app: context.app,
-    apps: context.operation === "app.deploy" ? context.limits.apps : [],
+    apps: DEPLOY_LIKE.has(context.operation) ? context.limits.apps : [],
   });
   if (!access.allow) throw new Error(access.reason);
   const apiRoot = context.guestSpace
@@ -1006,6 +1028,22 @@ async function authorizeMutation({ context, endpoint, method, body, actingUser }
     if (body && typeof body === "object" && "revert" in body) {
       throw new Error("Deploy with revert is refused: it would discard the staged changes. app:deploy only deploys.");
     }
+  }
+
+  if (context.operation === "app.revert") {
+    // Only POST /k/v1/preview/app/deploy.json with exactly {apps:[{app}], revert:true} for bound Apps.
+    const revertible =
+      method === "POST" &&
+      endpoint.pathname === "/k/v1/preview/app/deploy.json" &&
+      body && typeof body === "object" && !Array.isArray(body) &&
+      Object.keys(body).sort().join() === "apps,revert" &&
+      body.revert === true &&
+      Array.isArray(body.apps) && body.apps.length > 0 &&
+      body.apps.every(
+        (entry) => entry && typeof entry === "object" && Object.keys(entry).join() === "app" && context.limits.apps.includes(String(entry.app)),
+      );
+    if (revertible) return { state, upload: false };
+    throw new Error("app.revert only allows POST deploy.json with {apps:[{app}], revert:true} for the bound Apps.");
   }
 
   if (context.operation === "app-customization.stage") {
@@ -1142,8 +1180,10 @@ export function createKintoneRestClient({
   allowApiToken = true,
   mutationContext,
   timeoutMs = 15_000,
-  maxReadRetries = 2,
-  retryDelayMs = 100,
+  maxReadRetries = 3,
+  retryDelayMs = 500,
+  maxConcurrency,
+  sleep = wait,
 } = {}) {
   const baseUrl = validateKintoneBaseUrl(env.KINTONE_BASE_URL);
   assertSecureTls(env);
@@ -1155,22 +1195,61 @@ export function createKintoneRestClient({
     throw new Error("maxReadRetries must be an integer from 0 to 5.");
   }
 
+  // Concurrency limiter: at most N requests in flight (default 4, KE_MAX_CONCURRENCY <= 10).
+  const limit = resolveConcurrency(env, maxConcurrency);
+  let active = 0;
+  const waiting = [];
+  const acquire = () => (active < limit ? (active += 1, Promise.resolve()) : new Promise((resolve) => waiting.push(resolve)));
+  const release = () => {
+    const next = waiting.shift();
+    if (next) next();
+    else active -= 1;
+  };
+
   return {
-    async request(pathInput, { method = "GET", body, headers = {} } = {}) {
+    maxConcurrency: limit,
+    async request(pathInput, options) {
+      await acquire();
+      try {
+        return await doRequest(pathInput, options);
+      } finally {
+        release();
+      }
+    },
+  };
+
+  async function doRequest(pathInput, { method = "GET", body, headers = {} } = {}) {
       const normalizedMethod = String(method).toUpperCase();
       const endpoint = resolveEndpoint(pathInput, baseUrl);
       const endpointPath = safeEndpointPath(endpoint);
       const readOnly =
         ["GET", "HEAD"].includes(normalizedMethod) && body === undefined;
-      const mutation = readOnly
-        ? null
-        : await authorizeMutation({
+      const auditRest = (decision, result, reason) => {
+        const state = mutationContext && mutationContexts.get(mutationContext);
+        if (!state) return;
+        appendAudit({
+          phase: "post", host: "cli", channel: "rest", tool: `${normalizedMethod} ${endpointPath}`,
+          profile: mutationContext.profile, role: state.accessProfile?.role ?? (mutationContext.environment === "production" ? "production" : "test"),
+          origin: mutationContext.tenantOrigin, apps: mutationContext.app ? [mutationContext.app] : mutationContext.limits.apps ?? [],
+          decision, result, reason: reason ?? mutationContext.operation, ticketSha256: state.authorizationHash,
+          ...(body === undefined || body instanceof FormData ? {} : { input: body }),
+        }, { root: state.root, project: mutationContext.project });
+      };
+      let mutation = null;
+      if (!readOnly) {
+        try {
+          mutation = await authorizeMutation({
             context: mutationContext,
             endpoint,
             method: normalizedMethod,
             body,
             actingUser: env.KINTONE_USERNAME,
           });
+        } catch (error) {
+          auditRest("deny", "unknown", error.message);
+          throw error;
+        }
+      }
 
       for (const [name] of Object.entries(headers)) {
         if (credentialHeaderNames.has(name.toLowerCase())) {
@@ -1333,18 +1412,21 @@ export function createKintoneRestClient({
         })();
 
         try {
-          return await Promise.race([operationPromise, timeoutPromise]);
+          const value = await Promise.race([operationPromise, timeoutPromise]);
+          if (mutation) auditRest("allow", "ok");
+          return value;
         } catch (error) {
+          if (mutation) auditRest("allow", "error", String(error?.message ?? error));
           if (timedOut) {
             if (!readOnly) error.uncertainState = true;
             if (safeReadRetry && attempt + 1 < attempts && isReadRetryable(error)) {
-              await wait(retryDelayMs * (attempt + 1));
+              await sleep(retryDelayMs * 2 ** attempt);
               continue;
             }
             throw error;
           }
           if (safeReadRetry && attempt + 1 < attempts && isReadRetryable(error)) {
-            await wait(retryDelayMs * (attempt + 1));
+            await sleep(retryDelayMs * 2 ** attempt);
             continue;
           }
           if (!readOnly && error instanceof KintoneTransportError) {
@@ -1363,6 +1445,5 @@ export function createKintoneRestClient({
         }
       }
       throw new Error("Kintone REST request ended without a result.");
-    },
-  };
+  }
 }

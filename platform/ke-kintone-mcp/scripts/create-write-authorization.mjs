@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { buildAuthorizationRecord } from "./lib/authorization-record.mjs";
@@ -14,6 +15,10 @@ import { aclKindForOperation } from "./lib/acl-stage.mjs";
 import { checkBaselineBeforeAuthorization } from "./lib/authorization-preflight.mjs";
 import { argumentList, assertAuthorizationFileName, assertKnownFlags } from "./lib/cli-args.mjs";
 import { MCP_CHANGE_OPERATION, TICKET_DEFAULT_HOURS, expandTicketTools } from "./lib/access-policy.mjs";
+import { appendAudit } from "../../../scripts/lib/audit-log.mjs";
+import { checkpointForTicket, snapshotLine } from "./lib/app-snapshot.mjs";
+
+const DEPLOY_LIKE = ["app.deploy", "app.revert"];
 
 function argument(name) {
   const index = process.argv.indexOf(`--${name}`);
@@ -27,7 +32,7 @@ async function main() {
     valued: [
       "operation", "project", "environment", "profile", "app", "tools", "guest-space", "approval-reference", "valid-hours", "target",
       "config", "file", "zip", "name", "removed-states", "removed-actions-json", "removed-views-json",
-      "removed-reports-json", "broaden-everyone-json",
+      "removed-reports-json", "broaden-everyone-json", "records-query", "records-backup",
     ],
     boolean: ["replace-existing"],
   });
@@ -48,13 +53,13 @@ async function main() {
         "Only create this file after the user approved this exact project/tenant/environment/App/operation.",
     );
   }
-  const deployApps = operation === "app.deploy" || operation === MCP_CHANGE_OPERATION ? argumentList(process.argv, "app") : [];
-  const tenantScope = operation === "plugin.install" || operation === "app.deploy" || operation === MCP_CHANGE_OPERATION;
+  const deployApps = DEPLOY_LIKE.includes(operation) || operation === MCP_CHANGE_OPERATION ? argumentList(process.argv, "app") : [];
+  const tenantScope = operation === "plugin.install" || DEPLOY_LIKE.includes(operation) || operation === MCP_CHANGE_OPERATION;
   if (operation === MCP_CHANGE_OPERATION) {
     if (guestSpaceId !== null) throw new Error("mcp.change does not support --guest-space.");
-  } else if (operation === "app.deploy") {
-    if (!deployApps.length) throw new Error("--app is required for app.deploy (one or more App ids: --app 12 --app 13 or --app 12,13).");
-    if (guestSpaceId !== null) throw new Error("app.deploy does not support --guest-space.");
+  } else if (DEPLOY_LIKE.includes(operation)) {
+    if (!deployApps.length) throw new Error(`--app is required for ${operation} (one or more App ids: --app 12 --app 13 or --app 12,13).`);
+    if (guestSpaceId !== null) throw new Error(`${operation} does not support --guest-space.`);
   } else if (tenantScope) {
     if (appId !== undefined || guestSpaceId !== null) {
       throw new Error("plugin.install is tenant-scope: do not pass --app or --guest-space.");
@@ -80,6 +85,7 @@ async function main() {
     validityHours,
   };
   let record;
+  let checkpoint = null;
   let preflight = null;
   if (aclKindForOperation(operation)) {
     const configPath = argument("config");
@@ -108,12 +114,40 @@ async function main() {
     });
     preflight = { kind: "process", config: JSON.parse(await readFile(absolute, "utf8")) };
   } else if (operation === MCP_CHANGE_OPERATION) {
+    const selected = effective.profileState.profiles?.[effective.profileState.selected];
+    const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+    const profileLabel = selected?.name ?? "legacy";
+    let recordsBackup = {};
+    // Automatic checkpoint on production: snapshot every listed App (and back up records when --records-query is given).
+    if (selected?.role === "production" && deployApps.length) {
+      await resolveProjectFile({ project, filePath: "PROJECT.md" }); // validates the project workspace
+      const privateDir = path.join(repoRoot, "projects", project, "private");
+      checkpoint = await checkpointForTicket({
+        client: createKintoneRestClient({ env: effective.values }), apps: deployApps,
+        snapshotRoot: path.join(privateDir, "snapshots", profileLabel), backupRoot: path.join(privateDir, "backups", profileLabel),
+        recordsQuery: argument("records-query"), profile: profileLabel, role: selected.role, origin: tenant.origin, relativeTo: repoRoot,
+      });
+      recordsBackup = { ...checkpoint.recordsBackup };
+    } else if (argument("records-query") !== undefined) {
+      console.error("NOTE: --records-query ignored (test profile or no App listed): no backup is needed.");
+    }
+    for (const file of argumentList(process.argv, "records-backup")) {
+      const absolute = await resolveProjectFile({ project, filePath: file });
+      const bytes = await readFile(absolute);
+      const backup = JSON.parse(bytes.toString("utf8"));
+      if (backup.profile !== profileLabel || !deployApps.includes(String(backup.app))) {
+        throw new Error(`--records-backup ${path.basename(absolute)} was taken for another profile or an App not listed in --app.`);
+      }
+      recordsBackup[String(backup.app)] = createHash("sha256").update(bytes).digest("hex");
+    }
     record = buildAuthorizationRecord({
       ...common,
       mcpApps: deployApps,
       mcpTools: expandTicketTools(String(argument("tools") ?? "").split(",")),
+      snapshots: checkpoint?.snapshots,
+      recordsBackup,
     });
-  } else if (operation === "app.deploy") {
+  } else if (DEPLOY_LIKE.includes(operation)) {
     record = buildAuthorizationRecord({ ...common, deployApps });
   } else if (operation === "plugin.install") {
     const zipPath = argument("zip");
@@ -179,7 +213,7 @@ async function main() {
   const stamp = new Date().toISOString().replace(/[-:]/gu, "").slice(0, operation === MCP_CHANGE_OPERATION ? 15 : 13).toLowerCase();
   const fileName =
     argument("name") ??
-    `approval-${stamp}-${operation === "app.deploy" ? `apps${deployApps.join("_")}`.slice(0, 40) : operation === MCP_CHANGE_OPERATION ? String(profile).toLowerCase() : tenantScope ? "tenant" : `app${appId}`}-${operation.split(".")[0]}.json`;
+    `approval-${stamp}-${DEPLOY_LIKE.includes(operation) ? `apps${deployApps.join("_")}`.slice(0, 40) : operation === MCP_CHANGE_OPERATION ? String(profile).toLowerCase() : tenantScope ? "tenant" : `app${appId}`}-${operation.split(".")[0]}.json`;
   const recordPath = path.join(directory, fileName);
   await writeFile(recordPath, `${JSON.stringify(record, null, 2)}\n`, {
     flag: "wx",
@@ -200,13 +234,29 @@ async function main() {
     await rm(recordPath, { force: true });
     throw error;
   }
+  appendAudit({
+    phase: "post", host: "cli", channel: "rest", tool: `authorize:write ${operation}`, profile, origin: tenant.origin,
+    role: environment === "production" ? "production" : "test", apps: record.limits.apps ?? (appId ? [appId] : []),
+    decision: "allow", result: "ok", reason: "authorization record created", ticketSha256: createHash("sha256").update(await readFile(recordPath)).digest("hex"),
+  }, { project });
+  if (operation === MCP_CHANGE_OPERATION) {
+    // Compact summary; the full limits are in the ticket file.
+    const apps = record.limits.apps.join(",") || "-";
+    console.log(`ticket ${profile} (${environment}): projects/${project}/private/authorization/${fileName}`);
+    console.log(`  apps ${apps} | tools ${record.limits.tools.length} | expires ${record.expiresAt}${record.limits.recordsBackup ? ` | records backup: app ${Object.keys(record.limits.recordsBackup).join(",")}` : ""}`);
+    for (const result of checkpoint?.results ?? []) console.log(`  ${snapshotLine(result, path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.."))}`);
+    for (const backup of checkpoint?.backups ?? []) console.log(`  backup app ${backup.app}: ${backup.count} records, sha256 ${backup.sha256.slice(0, 12)}...`);
+    if (checkpoint?.results.some((item) => item.unreadable.length)) console.log("  WARNING: some areas were unreadable; the snapshot is incomplete (see above).");
+    if (checkpoint === null && environment === "production") console.log("  no checkpoint taken (no App listed).");
+    return;
+  }
   console.log(
     JSON.stringify(
       {
         created: `projects/${project}/private/authorization/${fileName}`,
         operation,
         app: tenantScope ? null : appId,
-        ...(operation === "app.deploy" || operation === MCP_CHANGE_OPERATION ? { apps: record.limits.apps } : {}),
+        ...(DEPLOY_LIKE.includes(operation) ? { apps: record.limits.apps } : {}),
         ...(operation === MCP_CHANGE_OPERATION ? { tools: record.limits.tools } : {}),
         expiresAt: record.expiresAt,
         limits: record.limits,
@@ -214,7 +264,7 @@ async function main() {
         next: operation === MCP_CHANGE_OPERATION
           ? `One ticket for this whole change: the MCP hook now allows these tools on these Apps until expiresAt. No --authorization flag is needed.`
           : tenantScope
-          ? `Pass --authorization ${fileName} to ${operation === "app.deploy" ? "app:deploy" : "plugins:install"}.`
+          ? `Pass --authorization ${fileName} to ${DEPLOY_LIKE.includes(operation) ? "app:deploy (add --revert for app.revert)" : "plugins:install"}.`
           : `Pass --authorization ${fileName} to the stage command.`,
       },
       null,
