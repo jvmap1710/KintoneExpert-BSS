@@ -195,6 +195,9 @@ function mergeManagedContent(current, sourceContent, label) {
 }
 
 const mcpFilePath = ".mcp.json";
+const settingsFilePath = ".claude/settings.json";
+// KE hook commands are recognised by this path fragment; permission entries are unioned.
+const KE_HOOK_MARK = "scripts/hooks/ke-";
 const mcpServerKeys = ["kintone", "playwright", "chrome-devtools"];
 
 function canonicalJson(value) {
@@ -282,6 +285,35 @@ function mergeMcpJson(currentText, sourceContent, previousHashes, force, { skipL
   }
   current.mcpServers = servers;
   return { merged: render(current), entries };
+}
+
+// Merge the Kit's .claude/settings.json into the user's: keep every user key, replace KE hook groups,
+// union permission lists. Fails closed on invalid JSON (--force does not override).
+function mergeClaudeSettings(currentText, sourceContent) {
+  const source = JSON.parse(sourceContent.toString("utf8"));
+  const render = (value) => `${JSON.stringify(value, null, 2)}
+`;
+  if (!currentText.trim()) return render(source);
+  let current;
+  try { current = JSON.parse(currentText.replace(/^﻿/u, "")); }
+  catch (error) { throw new Error(`Existing .claude/settings.json is not valid JSON (${error.message}). No files changed; fix or move the file, then retry. --force does not override this.`); }
+  if (!isPlainObject(current)) throw new Error("Existing .claude/settings.json must be a JSON object. No files changed.");
+  if (current.hooks !== undefined && !isPlainObject(current.hooks)) throw new Error("Existing .claude/settings.json \"hooks\" must be a JSON object. No files changed.");
+  if (current.permissions !== undefined && !isPlainObject(current.permissions)) throw new Error("Existing .claude/settings.json \"permissions\" must be a JSON object. No files changed.");
+  const isKeGroup = (group) => Array.isArray(group?.hooks) && group.hooks.some((hook) => String(hook?.command ?? "").includes(KE_HOOK_MARK));
+  const hooks = current.hooks ?? {};
+  for (const [event, groups] of Object.entries(source.hooks ?? {})) {
+    if (hooks[event] !== undefined && !Array.isArray(hooks[event])) throw new Error(`Existing .claude/settings.json hooks.${event} must be an array. No files changed.`);
+    hooks[event] = [...(hooks[event] ?? []).filter((group) => !isKeGroup(group)), ...groups];
+  }
+  if (Object.keys(hooks).length) current.hooks = hooks;
+  const permissions = current.permissions ?? {};
+  for (const [list, entries] of Object.entries(source.permissions ?? {})) {
+    if (permissions[list] !== undefined && !Array.isArray(permissions[list])) throw new Error(`Existing .claude/settings.json permissions.${list} must be an array. No files changed.`);
+    permissions[list] = [...new Set([...(permissions[list] ?? []), ...entries])];
+  }
+  if (Object.keys(permissions).length) current.permissions = permissions;
+  return render(current);
 }
 
 function uncommentTomlLine(line) {
@@ -831,8 +863,18 @@ async function collectPreflight(target, isUpgrade, force, enableAllTools = false
     mergedFiles.set(mcpFilePath, { destination: mcpFilePath, content: source.content, merged, mcpEntries: entries });
   }
 
+  {
+    // Optional in the payload (fixtures); the real build always ships it.
+    const source = payloadFiles.find((file) => file.path === settingsFilePath);
+    if (source) {
+      const destination = path.join(target, settingsFilePath);
+      const current = await exists(destination) ? await readFile(destination, "utf8") : "";
+      mergedFiles.set(settingsFilePath, { destination: settingsFilePath, content: source.content, merged: mergeClaudeSettings(current, source.content), settingsMerge: true });
+    }
+  }
+
   const conflicts = [];
-  const mergePaths = new Set([...managedDefinitions.map(([filePath]) => filePath), mcpFilePath]);
+  const mergePaths = new Set([...managedDefinitions.map(([filePath]) => filePath), mcpFilePath, settingsFilePath]);
   for (const file of payloadFiles) {
     if (mergePaths.has(file.path)) continue;
     const destination = path.join(target, payloadDestination(file));
@@ -1324,6 +1366,7 @@ async function installerMain() {
     for (const file of payloadFiles) {
       const merged = preflight.mergedFiles.get(file.path);
       if (merged?.mcpEntries) fileHashes[file.path] = mcpAggregateHash(merged.mcpEntries);
+      else if (merged?.settingsMerge) fileHashes[file.path] = digestContent(merged.content);
       else if (merged) fileHashes[file.path] = digestContent(Buffer.from(managedBlock(merged.content, managedLabels.get(file.path)), "utf8"));
       else fileHashes[file.path] = await digest(path.join(target, payloadDestination(file)));
     }

@@ -37,7 +37,7 @@ async function filesBelow(root, relative = "") {
   return files;
 }
 
-async function makePayload({ omitNotesTemplate = false, failMigrationLate = false, chromeArg = "x.js" } = {}) {
+async function makePayload({ omitNotesTemplate = false, failMigrationLate = false, chromeArg = "x.js", settings = false } = {}) {
   const payload = [
     ["AGENTS.md", "# KE instructions\n"],
     ["CLAUDE.md", "@AGENTS.md\n"],
@@ -71,6 +71,7 @@ async function makePayload({ omitNotesTemplate = false, failMigrationLate = fals
   for (const relative of await filesBelow(repositoryRoot, "scripts/lib")) {
     payload.push([relative.replaceAll("\\", "/"), await readFile(path.join(repositoryRoot, relative), "utf8")]);
   }
+  if (settings) payload.push([".claude/settings.json", await readFile(path.join(repositoryRoot, "platform", "claude", "settings.json"), "utf8")]);
   if (omitNotesTemplate) {
     const index = payload.findIndex(([relative]) => relative === "projects/_template/TEAM-NOTES.md");
     payload.splice(index, 1);
@@ -109,6 +110,7 @@ async function testPackageTemplatePrivacy() {
     "package.json",
     "cli/ke-installer.mjs",
     "scripts/sync-claude-skills.mjs",
+    "platform/claude/settings.json",
     builderPath,
   ]);
   for (const relative of payloadPaths) {
@@ -801,6 +803,77 @@ try {
   await assertNoTransactionJournal(rollbackMcp);
   checks += 1;
   console.log("PASS: injected late failure rolls back .mcp.json and CLAUDE.md");
+
+  // --- .claude/settings.json (access guard hooks + deny rules): merge by KE key, keep user keys, upgrade, rollback ---
+  const withSettings = await buildInstaller("settings-payload", { settings: true });
+  const keSettings = JSON.parse(await readFile(path.join(repositoryRoot, "platform", "claude", "settings.json"), "utf8"));
+  const freshSettings = path.join(tempRoot, "settings-fresh");
+  const settingsInstall = await runInstaller(withSettings.installer, ["install", ...mcpArgs(freshSettings)]);
+  assert.equal(settingsInstall.code, 0, settingsInstall.stderr);
+  assert.deepEqual(await readJson(freshSettings, ".claude/settings.json"), keSettings);
+  assert.match((await readJson(freshSettings, ".codex/ke-kit-manifest.json")).fileHashes[".claude/settings.json"], /^[0-9a-f]{64}$/u);
+  const userSettingsPath = path.join(tempRoot, "settings-user");
+  await mkdir(path.join(userSettingsPath, ".claude"), { recursive: true });
+  const userSettings = {
+    model: "my-model",
+    env: { MY_VAR: "1" },
+    hooks: {
+      PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo mine" }] }],
+      Stop: [{ hooks: [{ type: "command", command: "echo stop" }] }],
+    },
+    permissions: { allow: ["Bash(ls)"], deny: ["Read(secret.txt)", "Read(**/.env)"] },
+  };
+  await writeFile(path.join(userSettingsPath, ".claude", "settings.json"), `${JSON.stringify(userSettings, null, 2)}
+`, "utf8");
+  assert.equal((await runInstaller(withSettings.installer, ["install", ...mcpArgs(userSettingsPath)])).code, 0);
+  const keCommand = keSettings.hooks.PreToolUse[0].hooks[0].command;
+  const checkMerged = (merged) => {
+    assert.equal(merged.model, "my-model");
+    assert.deepEqual(merged.env, { MY_VAR: "1" });
+    assert.deepEqual(merged.hooks.Stop, userSettings.hooks.Stop);
+    assert.equal(merged.hooks.PreToolUse.length, 2, "user hook kept, one KE hook group");
+    assert.equal(merged.hooks.PreToolUse[0].matcher, "Bash");
+    assert.equal(merged.hooks.PreToolUse[1].hooks[0].command, keCommand);
+    assert.deepEqual(merged.permissions.allow, ["Bash(ls)"]);
+    for (const rule of ["Read(secret.txt)", ...keSettings.permissions.deny]) assert.ok(merged.permissions.deny.includes(rule), rule);
+    assert.equal(new Set(merged.permissions.deny).size, merged.permissions.deny.length, "no duplicate deny rules");
+  };
+  checkMerged(await readJson(userSettingsPath, ".claude/settings.json"));
+  const upgradeSettings = await runInstaller(withSettings.installer, ["upgrade", ...mcpArgs(userSettingsPath)]);
+  assert.equal(upgradeSettings.code, 0, upgradeSettings.stderr);
+  checkMerged(await readJson(userSettingsPath, ".claude/settings.json"));
+  const settingsBefore = await readFile(path.join(userSettingsPath, ".claude", "settings.json"), "utf8");
+  assert.equal((await runInstaller(withSettings.installer, ["upgrade", ...mcpArgs(userSettingsPath)])).code, 0);
+  assert.equal(await readFile(path.join(userSettingsPath, ".claude", "settings.json"), "utf8"), settingsBefore, "upgrade is idempotent");
+  checks += 1;
+  console.log("PASS: .claude/settings.json merges by KE key, keeps user keys/hooks/rules, upgrade is idempotent");
+
+  const badSettings = path.join(tempRoot, "settings-invalid");
+  await mkdir(path.join(badSettings, ".claude"), { recursive: true });
+  await writeFile(path.join(badSettings, ".claude", "settings.json"), "{ nope", "utf8");
+  for (const extra of [[], ["--force"]]) {
+    const bad = await runInstaller(withSettings.installer, ["install", ...mcpArgs(badSettings, ...extra)]);
+    assert.notEqual(bad.code, 0);
+    assert.equal(await readFile(path.join(badSettings, ".claude", "settings.json"), "utf8"), "{ nope");
+    assert.equal(await exists(path.join(badSettings, "AGENTS.md")), false);
+  }
+  checks += 1;
+  console.log("PASS: invalid .claude/settings.json fails closed, even with --force, file unchanged");
+
+  const lateWithSettings = await buildInstaller("settings-late-failure", { settings: true, failMigrationLate: true });
+  const rollbackSettings = path.join(tempRoot, "settings-rollback");
+  await mkdir(path.join(rollbackSettings, ".claude"), { recursive: true });
+  const rollbackSettingsText = `${JSON.stringify({ model: "keep" }, null, 2)}
+`;
+  await writeFile(path.join(rollbackSettings, ".claude", "settings.json"), rollbackSettingsText, "utf8");
+  await writeLegacyProject(rollbackSettings);
+  await writeFixtureManifest(rollbackSettings, lateWithSettings.payload);
+  const settingsRollback = await runInstaller(lateWithSettings.installer, ["upgrade", ...mcpArgs(rollbackSettings)], { ...process.env, KE_TEST_FAIL_MIGRATION: "1" });
+  assert.notEqual(settingsRollback.code, 0);
+  assert.equal(await readFile(path.join(rollbackSettings, ".claude", "settings.json"), "utf8"), rollbackSettingsText);
+  await assertNoTransactionJournal(rollbackSettings);
+  checks += 1;
+  console.log("PASS: injected late failure rolls back .claude/settings.json");
 
   console.log(`Installer hardening tests: ${checks} checks passed (isolated temp installers; no shared dist).`);
 } finally {

@@ -8,6 +8,7 @@ import {
   validateViewsConfig,
 } from "./app-settings-stage.mjs";
 import { aclKindForOperation, buildAclLimits } from "./acl-stage.mjs";
+import { MCP_CHANGE_OPERATION, TOOL_POLICY } from "./access-policy.mjs";
 
 const MAX_VALIDITY_HOURS = 24;
 
@@ -42,6 +43,8 @@ export function buildAuthorizationRecord({
   pluginsConfig,
   pluginInstall,
   deployApps,
+  mcpApps,
+  mcpTools,
   aclConfig,
   broadenedEveryone = [],
 }) {
@@ -108,11 +111,21 @@ export function buildAuthorizationRecord({
       throw new Error("app.deploy needs one or more distinct positive App ids (--app 12 --app 13 or --app 12,13).");
     }
     limits = { apps: apps.sort((a, b) => Number(a) - Number(b)) };
+  } else if (operation === MCP_CHANGE_OPERATION) {
+    // One production change ticket: many Apps x many MCP write tools (the hook enforces it).
+    if (appId !== null && appId !== undefined) throw new Error("mcp.change binds Apps through the --app list, not a single App ID.");
+    if (guestSpaceId !== null) throw new Error("mcp.change does not support guest spaces.");
+    if (!profile) throw new Error("mcp.change needs --profile (the production profile name).");
+    const apps = [...new Set((mcpApps ?? []).map(String))];
+    if (apps.length > 50 || !apps.every((id) => /^[1-9]\d*$/u.test(id))) throw new Error("mcp.change --app must be up to 50 distinct positive App ids.");
+    const tools = [...new Set(mcpTools ?? [])].sort();
+    if (!tools.length || !tools.every((name) => TOOL_POLICY[name])) throw new Error("mcp.change needs known MCP tools (--tools write or tool names).");
+    limits = { apps: apps.sort((a, b) => Number(a) - Number(b)), tools };
   } else if (aclKindForOperation(operation)) {
     limits = buildAclLimits(aclKindForOperation(operation), structuredClone(aclConfig), { broadenedEveryone });
   } else {
     throw new Error(
-      "--operation must be process-management.stage, app-customization.stage, views.stage, reports.stage, app-plugins.stage, plugin.install, app.deploy, app-acl.stage, field-acl.stage or record-acl.stage.",
+      "--operation must be mcp.change, process-management.stage, app-customization.stage, views.stage, reports.stage, app-plugins.stage, plugin.install, app.deploy, app-acl.stage, field-acl.stage or record-acl.stage.",
     );
   }
   const issuedAt = new Date(now - 1000);

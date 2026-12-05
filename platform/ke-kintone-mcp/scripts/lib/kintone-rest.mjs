@@ -10,6 +10,7 @@ import {
   assertViewsMutation,
 } from "./app-settings-stage.mjs";
 import { ProfileError, applyProfile, parseProfiles, selectProfile } from "./env-profiles.mjs";
+import { MCP_CHANGE_OPERATION, decideRest } from "./access-policy.mjs";
 import { ACL_KINDS, aclKindForOperation, assertAclMutation, validateAclLimits } from "./acl-stage.mjs";
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../");
@@ -43,7 +44,7 @@ const credentialHeaderNames = new Set([
 const mutationContexts = new WeakMap();
 // Tenant-scope operations have no App and no guest space (authorization.app/guestSpace are null).
 // app.deploy binds a list of App ids in limits.apps instead of a single authorization.app.
-const TENANT_OPERATIONS = new Set(["plugin.install", "app.deploy"]);
+const TENANT_OPERATIONS = new Set(["plugin.install", "app.deploy", MCP_CHANGE_OPERATION]);
 const MAX_AUTHORIZATION_SPAN_MS = 24 * 3600 * 1000 + 5000;
 
 export async function loadEffectiveConfig({
@@ -442,6 +443,18 @@ function validateLimits(authorization, expectedOperation) {
     ) {
       throw new Error("Deploy authorization limits must bind apps: a non-empty list of distinct App ids.");
     }
+  } else if (expectedOperation === MCP_CHANGE_OPERATION) {
+    if (
+      !Array.isArray(limits.apps) ||
+      limits.apps.length > 50 ||
+      !limits.apps.every((id) => typeof id === "string" && /^[1-9]\d*$/u.test(id)) ||
+      new Set(limits.apps).size !== limits.apps.length ||
+      !Array.isArray(limits.tools) ||
+      !limits.tools.length ||
+      !limits.tools.every((name) => typeof name === "string" && /^kintone-[a-z-]+$/u.test(name))
+    ) {
+      throw new Error("MCP change authorization limits must bind apps (distinct App ids) and tools (kintone-* names).");
+    }
   } else if (aclKindForOperation(expectedOperation)) {
     const kind = aclKindForOperation(expectedOperation);
     if (!validateAclLimits(kind, limits)) {
@@ -489,6 +502,7 @@ export async function loadMutationAuthorization({
   guestSpaceId = null,
   operation,
   profile = cliFlag(process.argv, "profile") ?? null,
+  envFilePath,
   now = Date.now(),
 } = {}) {
   if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u.test(project ?? "")) {
@@ -589,7 +603,7 @@ export async function loadMutationAuthorization({
     throw new Error("Authorization file is not valid JSON.");
   }
   const { issuedAt: recordIssuedAt, expiresAt: recordExpiresAt } = assertActiveAuthorizationRecord(authorization, now);
-  if (operation === "app.deploy" && recordExpiresAt - recordIssuedAt > MAX_AUTHORIZATION_SPAN_MS) {
+  if ((operation === "app.deploy" || operation === MCP_CHANGE_OPERATION) && recordExpiresAt - recordIssuedAt > MAX_AUTHORIZATION_SPAN_MS) {
     throw new Error("Deploy authorization validity must be at most 24 hours; create a new one with authorize:write.");
   }
   if (
@@ -614,6 +628,14 @@ export async function loadMutationAuthorization({
     throw new Error("Authorization needs a valid user approval reference.");
   }
   const limits = deepFreeze(validateLimits(authorization, operation));
+  // Same access policy as the MCP hook: the profile (from .env) must match the environment and hold the level.
+  const accessProfile = await loadAccessProfile({ root, envFilePath, profile });
+  if (operation !== MCP_CHANGE_OPERATION) {
+    const access = decideRest({
+      profile: accessProfile, operation, environment, app: appId, apps: operation === "app.deploy" ? limits.apps : [],
+    });
+    if (!access.allow) throw new Error(access.reason);
+  }
   const context = Object.freeze({
     operation,
     project,
@@ -629,11 +651,23 @@ export async function loadMutationAuthorization({
     authorizationPath: canonicalFilePath,
     authorizationDirectory: canonicalAuthorizationPath,
     authorizationHash: sha256(authorizationBytes),
+    accessProfile,
     uploadedFileKeys: new Set(),
     customizationBaseline: null,
     settingsBaseline: null,
   });
   return context;
+}
+
+// Profile object for the named profile, or null in legacy mode / without a profile name (no per-App levels).
+async function loadAccessProfile({ root, envFilePath, profile }) {
+  if (!profile) return null;
+  const file = envFilePath ?? (root === repositoryRoot ? packageEnvPath : path.join(root, "platform", "ke-kintone-mcp", ".env"));
+  const text = await readFile(file, "utf8").catch(() => null);
+  if (text === null) return null;
+  const parsed = parseProfiles({ ...parseEnv(text), ...process.env });
+  if (parsed.mode !== "profiles") return null;
+  return selectProfile(parsed, profile);
 }
 
 async function assertCurrentMutationAuthorization(context, state) {
@@ -905,6 +939,14 @@ async function authorizeMutation({ context, endpoint, method, body, actingUser }
     throw new Error("Mutation target does not match the authorized canonical tenant origin.");
   }
   await assertCurrentMutationAuthorization(context, state);
+  const access = decideRest({
+    profile: state.accessProfile,
+    operation: context.operation,
+    environment: context.environment,
+    app: context.app,
+    apps: context.operation === "app.deploy" ? context.limits.apps : [],
+  });
+  if (!access.allow) throw new Error(access.reason);
   const apiRoot = context.guestSpace
     ? `/k/guest/${context.guestSpace}/v1`
     : "/k/v1";

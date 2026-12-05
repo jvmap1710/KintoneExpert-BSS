@@ -21,6 +21,8 @@ it, stating the gap first. Missing session tools, authentication failures,
 timeouts and intentional tool restrictions do not establish a capability gap;
 diagnose them without switching channels.
 
+Production profile work: read `references/production-guard.md` first (hook, ticket, PROJECT.md rules).
+
 Mandatory: read `references/kintone-permission-model.md` before designing, reviewing
 or changing any permission (layers, first-matching order, Everyone last).
 

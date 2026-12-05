@@ -1,0 +1,37 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "mcp__kintone.*|mcp__playwright__.*|mcp__chrome-devtools__.*",
+        "hooks": [
+          { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/scripts/hooks/ke-guard.mjs\"" }
+        ]
+      }
+    ]
+  },
+  "permissions": {
+    "deny": [
+      "Read(**/.env)",
+      "Read(**/.env.local)",
+      "Read(**/.env.production)",
+      "Read(**/.env.development)",
+      "Read(**/.env.staging)",
+      "Read(**/.env.test)",
+      "Edit(**/.env)",
+      "Edit(**/.env.local)",
+      "Edit(**/.env.production)",
+      "Edit(**/.env.development)",
+      "Edit(**/.env.staging)",
+      "Edit(**/.env.test)",
+      "Edit(.tmp/ke-mcp-session-*)",
+      "Edit(.tmp/ke-write-count-*)",
+      "Edit(.claude/settings.json)",
+      "Edit(scripts/hooks/**)",
+      "Edit(platform/ke-kintone-mcp/scripts/lib/access-policy.mjs)",
+      "Edit(projects/*/private/authorization/**)",
+      "Bash(cat *.env)",
+      "Bash(type *.env)",
+      "Bash(Get-Content *.env)"
+    ]
+  }
+}

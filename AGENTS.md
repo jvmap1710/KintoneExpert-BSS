@@ -55,6 +55,14 @@ personal Kintone data in tracked files or terminal output.
   `skills/ke-engineer-leba/references/migration-and-release.md`. Never copy
   production data into test targets without explicit approval.
 - Report the classification in every change summary and deployment approval request.
+- Production guard (Claude Code hook, in code): name the profile and role ("PROD (production)")
+  in every plan, approval request and report; ask which profile when unclear, never guess.
+- Reads never need a ticket. Test-role profiles: level checks only.
+- A production write needs the user to name production in the approval, then ONE ticket for the
+  whole change (`authorize:write -- --profile P --project S --app A,B --tools write|names`, default 8h).
+  Never write ticket files by hand, read `.env`, or switch channel to get around a deny.
+- If the hook denies, follow its one-line reason. Details, loaded only for production work:
+  `skills/ke-engineer-leba/references/production-guard.md`.
 
 ## Project context and delivery gates
 

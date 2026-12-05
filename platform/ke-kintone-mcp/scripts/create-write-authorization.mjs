@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { aclKindForOperation } from "./lib/acl-stage.mjs";
 import { checkBaselineBeforeAuthorization } from "./lib/authorization-preflight.mjs";
 import { argumentList, assertAuthorizationFileName, assertKnownFlags } from "./lib/cli-args.mjs";
+import { MCP_CHANGE_OPERATION, TICKET_DEFAULT_HOURS, expandTicketTools } from "./lib/access-policy.mjs";
 
 function argument(name) {
   const index = process.argv.indexOf(`--${name}`);
@@ -24,21 +25,22 @@ function argument(name) {
 async function main() {
   assertKnownFlags(process.argv, {
     valued: [
-      "operation", "project", "environment", "profile", "app", "guest-space", "approval-reference", "valid-hours", "target",
+      "operation", "project", "environment", "profile", "app", "tools", "guest-space", "approval-reference", "valid-hours", "target",
       "config", "file", "zip", "name", "removed-states", "removed-actions-json", "removed-views-json",
       "removed-reports-json", "broaden-everyone-json",
     ],
     boolean: ["replace-existing"],
   });
   if (argument("name") !== undefined) assertAuthorizationFileName(argument("name"));
-  const operation = argument("operation");
+  // `--tools` without `--operation` means one production change ticket (mcp.change).
+  const operation = argument("operation") ?? (argument("tools") !== undefined ? MCP_CHANGE_OPERATION : undefined);
   const project = argument("project");
-  const environment = argument("environment");
+  let environment = argument("environment");
   const profile = argument("profile") ?? null;
   const appId = argument("app");
   const guestSpaceId = argument("guest-space") ?? null;
   const approvalReference = argument("approval-reference");
-  const validityHours = Number(argument("valid-hours") ?? 4);
+  const validityHours = Number(argument("valid-hours") ?? (operation === MCP_CHANGE_OPERATION ? TICKET_DEFAULT_HOURS : 4));
   const target = argument("target") ?? "desktop";
   if (!approvalReference?.trim()) {
     throw new Error(
@@ -46,9 +48,11 @@ async function main() {
         "Only create this file after the user approved this exact project/tenant/environment/App/operation.",
     );
   }
-  const deployApps = operation === "app.deploy" ? argumentList(process.argv, "app") : [];
-  const tenantScope = operation === "plugin.install" || operation === "app.deploy";
-  if (operation === "app.deploy") {
+  const deployApps = operation === "app.deploy" || operation === MCP_CHANGE_OPERATION ? argumentList(process.argv, "app") : [];
+  const tenantScope = operation === "plugin.install" || operation === "app.deploy" || operation === MCP_CHANGE_OPERATION;
+  if (operation === MCP_CHANGE_OPERATION) {
+    if (guestSpaceId !== null) throw new Error("mcp.change does not support --guest-space.");
+  } else if (operation === "app.deploy") {
     if (!deployApps.length) throw new Error("--app is required for app.deploy (one or more App ids: --app 12 --app 13 or --app 12,13).");
     if (guestSpaceId !== null) throw new Error("app.deploy does not support --guest-space.");
   } else if (tenantScope) {
@@ -58,6 +62,11 @@ async function main() {
   } else if (!/^[1-9]\d*$/u.test(appId ?? "")) throw new Error("App ID must be a positive integer.");
 
   const effective = await loadEffectiveConfig();
+  if (operation === MCP_CHANGE_OPERATION) {
+    const selected = effective.profileState.profiles?.[effective.profileState.selected];
+    if (!selected) throw new Error("mcp.change needs --profile NAME (a profile defined in .env).");
+    environment ??= selected.role;
+  }
   const tenant = validateKintoneBaseUrl(effective.values.KINTONE_BASE_URL);
   const common = {
     operation,
@@ -98,6 +107,12 @@ async function main() {
       removedActions,
     });
     preflight = { kind: "process", config: JSON.parse(await readFile(absolute, "utf8")) };
+  } else if (operation === MCP_CHANGE_OPERATION) {
+    record = buildAuthorizationRecord({
+      ...common,
+      mcpApps: deployApps,
+      mcpTools: expandTicketTools(String(argument("tools") ?? "").split(",")),
+    });
   } else if (operation === "app.deploy") {
     record = buildAuthorizationRecord({ ...common, deployApps });
   } else if (operation === "plugin.install") {
@@ -139,7 +154,7 @@ async function main() {
     }
   } else {
     throw new Error(
-      "--operation must be process-management.stage, app-customization.stage, views.stage, reports.stage, app-plugins.stage, plugin.install, app.deploy, app-acl.stage, field-acl.stage or record-acl.stage.",
+      "--operation must be mcp.change (or give --tools), process-management.stage, app-customization.stage, views.stage, reports.stage, app-plugins.stage, plugin.install, app.deploy, app-acl.stage, field-acl.stage or record-acl.stage.",
     );
   }
 
@@ -161,10 +176,10 @@ async function main() {
   const directory = path.join(repositoryRoot, "projects", project, "private", "authorization");
   await resolveProjectFile({ project, filePath: "PROJECT.md" }); // validates the project slug/workspace
   await mkdir(directory, { recursive: true });
-  const stamp = new Date().toISOString().replace(/[-:]/gu, "").slice(0, 13).toLowerCase();
+  const stamp = new Date().toISOString().replace(/[-:]/gu, "").slice(0, operation === MCP_CHANGE_OPERATION ? 15 : 13).toLowerCase();
   const fileName =
     argument("name") ??
-    `approval-${stamp}-${operation === "app.deploy" ? `apps${deployApps.join("_")}`.slice(0, 40) : tenantScope ? "tenant" : `app${appId}`}-${operation.split(".")[0]}.json`;
+    `approval-${stamp}-${operation === "app.deploy" ? `apps${deployApps.join("_")}`.slice(0, 40) : operation === MCP_CHANGE_OPERATION ? String(profile).toLowerCase() : tenantScope ? "tenant" : `app${appId}`}-${operation.split(".")[0]}.json`;
   const recordPath = path.join(directory, fileName);
   await writeFile(recordPath, `${JSON.stringify(record, null, 2)}\n`, {
     flag: "wx",
@@ -191,11 +206,14 @@ async function main() {
         created: `projects/${project}/private/authorization/${fileName}`,
         operation,
         app: tenantScope ? null : appId,
-        ...(operation === "app.deploy" ? { apps: record.limits.apps } : {}),
+        ...(operation === "app.deploy" || operation === MCP_CHANGE_OPERATION ? { apps: record.limits.apps } : {}),
+        ...(operation === MCP_CHANGE_OPERATION ? { tools: record.limits.tools } : {}),
         expiresAt: record.expiresAt,
         limits: record.limits,
         ...(warnings.length ? { warnings } : {}),
-        next: tenantScope
+        next: operation === MCP_CHANGE_OPERATION
+          ? `One ticket for this whole change: the MCP hook now allows these tools on these Apps until expiresAt. No --authorization flag is needed.`
+          : tenantScope
           ? `Pass --authorization ${fileName} to ${operation === "app.deploy" ? "app:deploy" : "plugins:install"}.`
           : `Pass --authorization ${fileName} to the stage command.`,
       },

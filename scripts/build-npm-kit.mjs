@@ -43,6 +43,7 @@ const payload = [
   "scripts/export-markdown-html.mjs",
   "scripts/init-customer-project.ps1",
   "scripts/env-sync.mjs",
+  "scripts/hooks",
   "scripts/ke-project.mjs",
   "scripts/ke-readiness.mjs",
   "scripts/mcp-fingerprint.mjs",
@@ -87,6 +88,11 @@ for (const relativePath of payload) {
   }
 }
 
+// Claude Code settings ship from platform/claude so the Kit repo itself is not locked by its own deny rules.
+payloadFiles.push({
+  absolute: path.join(root, "platform", "claude", "settings.json"),
+  relative: ".claude/settings.json",
+});
 payloadFiles.push({
   absolute: path.join(root, ".gitignore"),
   relative: "gitignore.template",

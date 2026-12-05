@@ -1,7 +1,7 @@
 import { readFile, readdir, stat } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const failures = [];
@@ -44,6 +44,12 @@ for (const required of [
   "scripts/lib/project-targets.mjs",
   "scripts/env-sync.mjs",
   "scripts/test-env-sync.mjs",
+  "scripts/hooks/ke-guard.mjs",
+  "scripts/lib/audit-log.mjs",
+  "scripts/test-ke-guard.mjs",
+  "platform/claude/settings.json",
+  "platform/ke-kintone-mcp/scripts/lib/access-policy.mjs",
+  "skills/ke-engineer-leba/references/production-guard.md",
   "scripts/test-project-targets.mjs",
   "scripts/migrate-projects.mjs",
   "scripts/eval-router-contract.mjs",
@@ -684,6 +690,34 @@ for (const server of ["playwright", "chrome-devtools"]) {
       failures.push(`kintone MCP: env-synced servers differ between .mcp.json (${mcpKintone.join(", ") || "none"}) and .codex/config.toml (${tomlKintone.join(", ") || "none"}); run \`npm run env:sync\``);
     }
   }
+}
+// Access guard (WP2): policy covers exactly the inventory tools; Kit-managed Claude settings wire the hook,
+// protect .env and guard files but keep .env.example readable; the installer ships both.
+{
+  const { TOOL_POLICY } = await import(pathToFileURL(path.join(repositoryRoot, "platform/ke-kintone-mcp/scripts/lib/access-policy.mjs")).href);
+  const inventory = JSON.parse(await readText("platform/ke-kintone-mcp/tool-inventory.json"));
+  const names = inventory.map((tool) => tool.name).sort().join();
+  if (Object.keys(TOOL_POLICY).sort().join() !== names) failures.push("access-policy: TOOL_POLICY tools differ from tool-inventory.json (review new/removed tools)");
+  for (const tool of inventory) {
+    if (TOOL_POLICY[tool.name]?.need === "read" && tool.readOnlyHint !== true) failures.push(`access-policy: ${tool.name} is classed read but its annotation says write`);
+  }
+  let settings = {};
+  try { settings = JSON.parse(await readText("platform/claude/settings.json")); } catch { failures.push(".claude/settings.json: invalid JSON"); }
+  const guard = JSON.stringify(settings.hooks?.PreToolUse ?? []);
+  for (const matcher of ["mcp__kintone.*", "mcp__playwright__.*", "mcp__chrome-devtools__.*"]) {
+    if (!guard.includes(matcher) || !guard.includes("scripts/hooks/ke-guard.mjs")) failures.push(`.claude/settings.json: PreToolUse guard must cover ${matcher}`);
+  }
+  const deny = settings.permissions?.deny ?? [];
+  for (const rule of ["Read(**/.env)", "Edit(**/.env)", "Edit(.claude/settings.json)", "Edit(scripts/hooks/**)"]) {
+    if (!deny.includes(rule)) failures.push(`.claude/settings.json: permissions.deny must include ${rule}`);
+  }
+  if (deny.some((rule) => /\.env\.\*|\.env\*|\.env\.example/u.test(rule))) failures.push(".claude/settings.json: a deny rule would also block .env.example (deny beats allow)");
+  const builder = await readText("scripts/build-npm-kit.mjs");
+  for (const shipped of ['"platform", "claude", "settings.json"', 'relative: ".claude/settings.json"', '"scripts/hooks"']) {
+    if (!builder.includes(shipped)) failures.push(`build-npm-kit.mjs: payload must include ${shipped}`);
+  }
+  const guide = (await readText("skills/ke-engineer-leba/references/production-guard.md")).split(/\r?\n/u).length;
+  if (guide > 125) failures.push(`production-guard.md must stay short (<= ~120 lines), has ${guide}`);
 }
 const channelFallback = await readText(
   "skills/ke-engineer-leba/references/channel-and-fallback.md",
