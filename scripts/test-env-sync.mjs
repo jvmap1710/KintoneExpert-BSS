@@ -98,7 +98,7 @@ try {
     assert.deepEqual(mcp.topLevel, { keep: true });
     assert.equal(
       mcp.mcpServers.playwright.env.KE_BROWSER_ALLOWED_ORIGINS,
-      "https://extra.example,https://fixture-prod.example,https://fixture-test.example",
+      "https://extra.example;https://fixture-prod.example;https://fixture-test.example",
     );
     assert.equal(mcp.mcpServers.playwright.command, "node");
 
@@ -111,7 +111,7 @@ try {
     assert.match(toml, /"--profile", "TEST"\]/u);
     assert.match(toml, /default_tools_approval_mode = "writes"/u);
     assert.match(toml, /^\[mcp_servers\.playwright\.env\]/mu);
-    assert.match(toml, /KE_BROWSER_ALLOWED_ORIGINS = "https:\/\/extra\.example,https:\/\/fixture-prod\.example,https:\/\/fixture-test\.example"/u);
+    assert.match(toml, /KE_BROWSER_ALLOWED_ORIGINS = "https:\/\/extra\.example;https:\/\/fixture-prod\.example;https:\/\/fixture-test\.example"/u);
     for (const keep of ["[mcp_servers.playwright]", "[mcp_servers.chrome-devtools]", "[mcp_servers.user-tool]", "[[skills.config]]", "# Primary browser channel"]) {
       assert.ok(toml.includes(keep), `${keep} must be kept`);
     }

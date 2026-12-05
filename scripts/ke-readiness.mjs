@@ -14,6 +14,7 @@ import {
 } from "../platform/ke-kintone-mcp/scripts/lib/kintone-rest.mjs";
 import { levelAtLeast, serverNameForProfile, summarizeProfile } from "../platform/ke-kintone-mcp/scripts/lib/env-profiles.mjs";
 import { findTarget, parseEnvironmentTargets } from "./lib/project-targets.mjs";
+import { checkFingerprints } from "./lib/mcp-fingerprint-check.mjs";
 
 const defaultRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const STATUSES = Object.freeze(["READY", "MISSING", "WARN", "BLOCKED"]);
@@ -414,6 +415,7 @@ export async function runReadiness({
   chromePaths,
   readRegistry = readWindowsRegistryValue,
   now = Date.now(),
+  mcpFingerprints,
 } = {}) {
   const items = [];
   const major = Number.parseInt(String(nodeVersion).split(".")[0], 10);
@@ -428,6 +430,11 @@ export async function runReadiness({
   checkStartError(root, now, items);
   checkOffice(root, items);
   checkChrome(platform, env, chromePaths, items);
+  if (mcpFingerprints) {
+    const result = await mcpFingerprints({ root });
+    const detail = result.details.length ? result.details.join("; ") : "tools/list matches the Kit release";
+    items.push(item("MCP integrity", "Tool fingerprints", result.status, detail, result.status === "BLOCKED" ? "MCP tools changed since the Kit release: review before use (reinstall/upgrade the Kit)" : undefined));
+  }
 
   const asks = [...new Set(items.filter((entry) => entry.status !== "READY" && entry.ask).map((entry) => entry.ask))];
   const needsReload = asks.some((text) => !text.startsWith("install Chrome"));
@@ -484,7 +491,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   }
   const json = process.argv.includes("--json");
   const strict = process.argv.includes("--strict");
-  const result = await runReadiness();
+  const result = await runReadiness({ mcpFingerprints: checkFingerprints });
   console.log(json ? JSON.stringify(result, null, 2) : formatReport(result));
   process.exitCode = strict && !result.ready ? 1 : 0;
 }

@@ -410,6 +410,10 @@ if (!browserPackageJson.scripts?.["mcp:chrome-devtools"]?.includes(
 )) {
   failures.push("ke-browser-mcp: Chrome DevTools network headers are not redacted");
 }
+if (!browserPackageJson.scripts?.["mcp:chrome-devtools"]?.includes("--isolated") ||
+  !JSON.parse(await readText(".mcp.json")).mcpServers?.["chrome-devtools"]?.args?.includes("--isolated")) {
+  failures.push("Chrome DevTools MCP must run with --isolated in both the npm script (Codex) and .mcp.json (Claude Code)");
+}
 
 const officePackageJson = JSON.parse(
   await readText("platform/ke-office-cli/package.json"),

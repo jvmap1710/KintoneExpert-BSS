@@ -133,8 +133,42 @@ export async function resolveBrowserPaths({
   };
 }
 
-export function buildPlaywrightArgs(paths) {
+function normalizeHttpsOrigin(value) {
+  const text = String(value ?? "").trim();
+  let url;
+  try {
+    url = new URL(text);
+  } catch {
+    throw new Error(`Invalid allowed origin: not a URL.`);
+  }
+  if (
+    url.protocol !== "https:" ||
+    url.username ||
+    url.password ||
+    /[;*\s]/u.test(text) ||
+    !url.hostname
+  ) {
+    throw new Error(`Invalid allowed origin ${url.origin === "null" ? "" : url.origin}: only plain https origins are accepted.`);
+  }
+  return url.origin;
+}
+
+// Pure: validated, de-duplicated https origins from the active base URL plus extras.
+export function buildAllowedOrigins(baseUrl, extra = []) {
+  const origins = [];
+  for (const candidate of [baseUrl, ...extra]) {
+    if (candidate === undefined || candidate === null || String(candidate).trim() === "") continue;
+    const origin = normalizeHttpsOrigin(candidate);
+    if (!origins.includes(origin)) origins.push(origin);
+  }
+  return origins;
+}
+
+export function buildPlaywrightArgs(paths, env = {}) {
+  const raw = String(env.KE_BROWSER_ALLOWED_ORIGINS ?? "").trim();
+  const allowed = raw ? buildAllowedOrigins(undefined, raw.split(";").filter((item) => item.trim())) : [];
   return [
+    ...(allowed.length ? ["--allowed-origins", allowed.join(";")] : []),
     "--browser",
     "chrome",
     "--output-mode",
@@ -180,7 +214,7 @@ async function main() {
     "mcp",
     "cli.js",
   );
-  const child = spawn(process.execPath, [cliPath, ...buildPlaywrightArgs(paths)], {
+  const child = spawn(process.execPath, [cliPath, ...buildPlaywrightArgs(paths, process.env)], {
     // Playwright MCP resolves client-supplied bare filenames (e.g. a screenshot
     // `filename`) against its cwd, not --output-dir. Run it inside the validated
     // evidence directory so nothing lands in the Kit root.

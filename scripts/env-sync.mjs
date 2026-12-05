@@ -36,7 +36,7 @@ function profileList(parsed) {
 }
 
 function originUnion(list) {
-  return [...new Set(list.flatMap((entry) => [entry.origin, ...entry.allowedOrigins]))].sort().join(",");
+  return [...new Set(list.flatMap((entry) => [entry.origin, ...entry.allowedOrigins]))].sort().join(";");
 }
 
 // ---- .mcp.json ----
