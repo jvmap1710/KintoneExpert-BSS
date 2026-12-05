@@ -680,6 +680,52 @@ try {
   checks += 1;
   console.log("PASS: install/upgrade preserves user MCP server, top-level key, and CLAUDE.md text");
 
+  // env:sync output (kintone-<name> servers, ENV PROFILES block) survives upgrade; legacy kintone is not re-added.
+  const profilesTarget = path.join(tempRoot, "mcp-profiles");
+  const profilesInstall = await runInstaller(normal.installer, ["install", ...mcpArgs(profilesTarget)]);
+  assert.equal(profilesInstall.code, 0, profilesInstall.stderr);
+  const synced = await readJson(profilesTarget, ".mcp.json");
+  delete synced.mcpServers.kintone;
+  synced.mcpServers["kintone-prod"] = { command: "node", args: ["platform/ke-kintone-mcp/scripts/start-mcp.mjs", "--profile", "PROD"] };
+  synced.mcpServers.playwright = { ...synced.mcpServers.playwright, env: { KE_BROWSER_ALLOWED_ORIGINS: "https://fixture-prod.example" } };
+  await writeFile(path.join(profilesTarget, ".mcp.json"), `${JSON.stringify(synced, null, 2)}\n`, "utf8");
+  const envBlock = [
+    "# >>> KE ENV PROFILES >>>",
+    "[mcp_servers.kintone-prod]",
+    'command = "npm.cmd"',
+    'args = ["--prefix", "platform/ke-kintone-mcp", "run", "--silent", "mcp:kintone", "--", "--profile", "PROD"]',
+    "",
+    "[mcp_servers.playwright.env]",
+    'KE_BROWSER_ALLOWED_ORIGINS = "https://fixture-prod.example"',
+    "# <<< KE ENV PROFILES <<<",
+    "",
+  ].join("\n");
+  const profilesConfigPath = path.join(profilesTarget, ".codex", "config.toml");
+  await writeFile(profilesConfigPath, `${(await readFile(profilesConfigPath, "utf8")).replace(/\n*$/u, "\n")}\n${envBlock}`, "utf8");
+  await writeFile(path.join(profilesTarget, ".codex", "ke-env-profiles.json"), JSON.stringify({ profiles: [{ name: "PROD", server: "kintone-prod", role: "production", origin: "https://fixture-prod.example" }] }), "utf8");
+  const profilesUpgrade = await runInstaller(normal.installer, ["upgrade", ...mcpArgs(profilesTarget)]);
+  assert.equal(profilesUpgrade.code, 0, profilesUpgrade.stderr + profilesUpgrade.stdout);
+  const afterProfiles = await readJson(profilesTarget, ".mcp.json");
+  assert.equal(afterProfiles.mcpServers.kintone, undefined, "legacy kintone must not come back");
+  assert.deepEqual(afterProfiles.mcpServers["kintone-prod"], synced.mcpServers["kintone-prod"]);
+  assert.deepEqual(afterProfiles.mcpServers.playwright.env, { KE_BROWSER_ALLOWED_ORIGINS: "https://fixture-prod.example" });
+  assert.deepEqual(afterProfiles.mcpServers["chrome-devtools"], keServers["chrome-devtools"]);
+  const afterConfig = await readFile(profilesConfigPath, "utf8");
+  assert.ok(afterConfig.includes(envBlock.trimEnd()), "ENV PROFILES block preserved verbatim");
+  assert.ok(!/^\[mcp_servers\.kintone\]/mu.test(afterConfig), "legacy codex kintone table must not come back");
+  assert.match(afterConfig, /\[\[skills\.config\]\]/u);
+  assert.equal(afterConfig.match(/# >>> KE ENV PROFILES >>>/gu).length, 1);
+  const secondProfilesUpgrade = await runInstaller(normal.installer, ["upgrade", ...mcpArgs(profilesTarget)]);
+  assert.equal(secondProfilesUpgrade.code, 0, secondProfilesUpgrade.stderr);
+  assert.equal(await readFile(profilesConfigPath, "utf8"), afterConfig, "upgrade is idempotent");
+  // Without the profiles file the legacy entry is restored by upgrade (unchanged behaviour).
+  await rm(path.join(profilesTarget, ".codex", "ke-env-profiles.json"));
+  const legacyBack = await runInstaller(normal.installer, ["upgrade", ...mcpArgs(profilesTarget)]);
+  assert.equal(legacyBack.code, 0, legacyBack.stderr);
+  assert.deepEqual((await readJson(profilesTarget, ".mcp.json")).mcpServers.kintone, keServers.kintone);
+  checks += 1;
+  console.log("PASS: upgrade keeps env-synced kintone-* servers and ENV PROFILES block, does not re-add legacy kintone");
+
   const collisionMcp = path.join(tempRoot, "mcp-collision");
   await mkdir(collisionMcp, { recursive: true });
   const userKintone = `${JSON.stringify({

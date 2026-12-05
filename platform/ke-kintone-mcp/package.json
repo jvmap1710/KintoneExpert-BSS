@@ -23,7 +23,7 @@
     "field-acl:stage": "node scripts/stage-acl.mjs field",
     "record-acl:stage": "node scripts/stage-acl.mjs record",
     "authorize:write": "node scripts/create-write-authorization.mjs",
-    "test:runtime": "node scripts/test-runtime-helpers.mjs && node ../../scripts/test-runtime-hardening.mjs",
+    "test:runtime": "node scripts/test-env-profiles.mjs && node scripts/test-runtime-helpers.mjs && node ../../scripts/test-runtime-hardening.mjs",
     "test:connection": "node scripts/test-connection.mjs",
     "access:probe": "node scripts/probe-app-access.mjs",
     "mcp:kintone": "node scripts/start-mcp.mjs"

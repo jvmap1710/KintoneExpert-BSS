@@ -41,6 +41,7 @@ const payload = [
   "e2e",
   "scripts/export-markdown-html.mjs",
   "scripts/init-customer-project.ps1",
+  "scripts/env-sync.mjs",
   "scripts/ke-project.mjs",
   "scripts/ke-readiness.mjs",
   "scripts/migrate-projects.mjs",

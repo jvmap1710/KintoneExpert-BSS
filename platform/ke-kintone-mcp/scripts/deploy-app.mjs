@@ -19,7 +19,7 @@ function argument(name) {
 
 async function main() {
   assertKnownFlags(process.argv, {
-    valued: ["project", "environment", "authorization", "app", "timeout-seconds"],
+    valued: ["project", "environment", "profile", "authorization", "app", "timeout-seconds"],
     usage: "Usage: app:deploy --project <slug> --environment <env> --authorization <file>.json --app <id>[,<id>...]",
   });
   const apps = argumentList(process.argv, "app");

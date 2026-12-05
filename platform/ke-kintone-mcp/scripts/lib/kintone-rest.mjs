@@ -9,6 +9,7 @@ import {
   assertReportsMutation,
   assertViewsMutation,
 } from "./app-settings-stage.mjs";
+import { ProfileError, applyProfile, parseProfiles, selectProfile } from "./env-profiles.mjs";
 import { ACL_KINDS, aclKindForOperation, assertAclMutation, validateAclLimits } from "./acl-stage.mjs";
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../");
@@ -48,6 +49,9 @@ const MAX_AUTHORIZATION_SPAN_MS = 24 * 3600 * 1000 + 5000;
 export async function loadEffectiveConfig({
   env = process.env,
   envFilePath = packageEnvPath,
+  tolerateProfileErrors = false,
+  profile,
+  argv = process.argv,
 } = {}) {
   let fileValues = Object.create(null);
   let filePresent = false;
@@ -67,11 +71,52 @@ export async function loadEffectiveConfig({
       inheritedValues[key] !== undefined &&
       fileValues[key] !== inheritedValues[key],
   );
-  return {
-    values: { ...fileValues, ...inheritedValues },
-    conflictingKeys,
-    filePresent,
-  };
+  const rawValues = { ...fileValues, ...inheritedValues };
+  let values = rawValues;
+  // Profiles mode: the active profile is mapped onto the KINTONE_* keys every consumer reads.
+  // profileState holds no secrets. Invalid profiles throw unless the caller (readiness) tolerates them.
+  let profileState;
+  try {
+    const parsed = parseProfiles(values);
+    let selected = null;
+    if (parsed.mode === "profiles") {
+      // Without a profile name only readiness-style callers (tolerate) may proceed; nothing is mapped.
+      const name = profile ?? cliFlag(argv, "profile");
+      if (name || !tolerateProfileErrors) {
+        selected = selectProfile(parsed, name);
+        assertEnvironmentMatchesRole(selected, cliFlag(argv, "environment"));
+        values = applyProfile(values, selected);
+      }
+    } else if (profile ?? cliFlag(argv, "profile")) {
+      throw new ProfileError("--profile was given but .env has no KE_ENV_<NAME>_* profiles (legacy mode).");
+    }
+    profileState = { ...parsed, selected: selected?.name ?? null, error: null };
+  } catch (error) {
+    if (!(error instanceof ProfileError) || !tolerateProfileErrors) throw error;
+    profileState = { mode: "invalid", profiles: {}, selected: null, error: error.message, incomplete: error.incomplete };
+  }
+  // rawValues (pre-mapping, may hold every profile's secrets) exists only for start-mcp's allowlisted child env.
+  return { values, rawValues, conflictingKeys, filePresent, profileState };
+}
+
+// Value of --name <v> or --name=<v> in argv, undefined when absent.
+export function cliFlag(argv, name) {
+  const tokens = argv.slice(2);
+  for (let index = 0; index < tokens.length; index += 1) {
+    if (tokens[index] === `--${name}`) return tokens[index + 1];
+    if (tokens[index].startsWith(`--${name}=`)) return tokens[index].slice(name.length + 3);
+  }
+  return undefined;
+}
+
+// --environment must equal the profile role (production <-> production, test <-> test).
+export function assertEnvironmentMatchesRole(profile, environment) {
+  if (environment === undefined) return;
+  if (String(environment).trim().toLowerCase() !== profile.role) {
+    throw new ProfileError(
+      `--environment ${String(environment).slice(0, 20)} does not match profile ${profile.name} (role ${profile.role}). Use --environment ${profile.role} or pick the right --profile.`,
+    );
+  }
 }
 
 export function resolveTenantRole(values = {}) {
@@ -443,6 +488,7 @@ export async function loadMutationAuthorization({
   appId = null,
   guestSpaceId = null,
   operation,
+  profile = cliFlag(process.argv, "profile") ?? null,
   now = Date.now(),
 } = {}) {
   if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u.test(project ?? "")) {
@@ -550,12 +596,13 @@ export async function loadMutationAuthorization({
     authorization.project !== project ||
     authorization.tenantOrigin !== expectedTenant.origin ||
     authorization.environment !== environment ||
+    (authorization.profile ?? null) !== (profile ?? null) ||
     scopeId(authorization.app) !== scopeId(appId) ||
     scopeId(authorization.guestSpace) !== scopeId(guestSpaceId) ||
     authorization.operation !== operation
   ) {
     throw new Error(
-      "Authorization does not match the explicit project, tenant, environment, App/guest-space, or operation.",
+      "Authorization does not match the explicit project, tenant, environment, profile, App/guest-space, or operation.",
     );
   }
   if (
@@ -571,6 +618,7 @@ export async function loadMutationAuthorization({
     operation,
     project,
     environment,
+    profile: profile ?? null,
     tenantOrigin: expectedTenant.origin,
     app: scopeId(appId),
     guestSpace: scopeId(guestSpaceId),
@@ -620,6 +668,7 @@ async function assertCurrentMutationAuthorization(context, state) {
     authorization.project !== context.project ||
     authorization.tenantOrigin !== context.tenantOrigin ||
     authorization.environment !== context.environment ||
+    (authorization.profile ?? null) !== context.profile ||
     scopeId(authorization.app) !== context.app ||
     scopeId(authorization.guestSpace) !== context.guestSpace ||
     authorization.operation !== context.operation

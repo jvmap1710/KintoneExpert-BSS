@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { formatReport, runReadiness } from "./ke-readiness.mjs";
@@ -106,6 +106,103 @@ try {
   const later = await runReadiness({ root: full, env: {}, now: Date.now() + 48 * 3600 * 1000, ...noChrome });
   assert.equal(find(later, "Last MCP start error"), undefined);
   rmSync(path.join(full, ".tmp"), { recursive: true, force: true });
+
+  // --- Environment profiles (all profiles live at once) ---
+  const profileEnv = (...extra) => envLines(
+    ["KE_ENV_TEST_BASE_URL", "https://fixture-test.cybozu.com"], ["KE_ENV_TEST_USERNAME", "u"], ["KE_ENV_TEST_PASSWORD", "SECRETPW-TEST"], ["KE_ENV_TEST_ROLE", "test"],
+    ["KE_ENV_PROD_BASE_URL", "https://fixture-prod.cybozu.com"], ["KE_ENV_PROD_API_TOKEN", "SECRETTOKEN-PROD"], ["KE_ENV_PROD_ROLE", "production"],
+    ["KE_ENV_PROD_APPS", "120:deploy,121:read"], ...extra,
+  );
+  const mcpWith = (...servers) => JSON.stringify({ mcpServers: Object.fromEntries(["playwright", "chrome-devtools", ...servers].map((name) => [name, {}])) });
+  const labels = (result) => result.items.filter((entry) => entry.group === "Kintone profiles");
+  const claude = { CLAUDECODE: "1" };
+
+  // Legacy .env: one WARN item, no new ask, readiness unchanged.
+  write(full, envFile, envLines(["KINTONE_BASE_URL", "https://acme.cybozu.com"], ["KINTONE_USERNAME", "u"], ["KINTONE_PASSWORD", "p"]));
+  write(full, ".mcp.json", JSON.stringify({ mcpServers: { kintone: {}, playwright: {}, "chrome-devtools": {} } }));
+  const legacyRun = await runReadiness({ root: full, env: {}, chromePaths: [process.execPath] });
+  assert.equal(find(legacyRun, "Environment profiles").status, "WARN");
+  assert.match(find(legacyRun, "Environment profiles").detail, /legacy/u);
+  assert.equal(legacyRun.asks.length, 0);
+  assert.equal(legacyRun.ready, true);
+
+  // Two profiles, synced: both listed, secrets never printed, host warning only outside Claude Code.
+  write(full, envFile, profileEnv());
+  write(full, ".mcp.json", mcpWith("kintone-prod", "kintone-test"));
+  write(full, ".codex/ke-env-profiles.json", "{}");
+  write(full, ".codex/config.toml", "[mcp_servers.kintone-prod]\n[mcp_servers.kintone-test]\n[mcp_servers.playwright]\n[mcp_servers.chrome-devtools]\n");
+  const twoProfiles = await runReadiness({ root: full, env: claude, ...noChrome });
+  assert.equal(twoProfiles.ready, true);
+  assert.equal(find(twoProfiles, "Profile TEST").status, "READY");
+  assert.match(find(twoProfiles, "Profile TEST").detail, /kintone-test role=test https:\/\/fixture-test.cybozu.com auth=password/u);
+  assert.match(find(twoProfiles, "Profile PROD").detail, /role=production .*auth=token.*apps=120:deploy,121:read/u);
+  assert.equal(find(twoProfiles, "Host PROD"), undefined);
+  assert.equal(find(twoProfiles, ".mcp.json").status, "READY");
+  assert.equal(find(twoProfiles, ".codex/config.toml").status, "READY");
+  assert.equal(find(twoProfiles, "Auth method"), undefined);
+  assert.doesNotMatch(JSON.stringify(twoProfiles), /SECRETPW-TEST|SECRETTOKEN-PROD/u);
+  assert.match(formatReport(twoProfiles), /Profile PROD/u);
+  const noClaude = await runReadiness({ root: full, env: {}, ...noChrome });
+  assert.equal(find(noClaude, "Host PROD").status, "WARN");
+  assert.equal(find(noClaude, "Host TEST"), undefined);
+
+  // Unsynced profile and stale server are flagged with the env:sync ask.
+  write(full, ".mcp.json", mcpWith("kintone-test", "kintone-old", "kintone"));
+  const unsynced = await runReadiness({ root: full, env: claude, ...noChrome });
+  assert.equal(find(unsynced, "Sync PROD").status, "WARN");
+  assert.equal(find(unsynced, "Sync TEST"), undefined);
+  assert.match(find(unsynced, "Stale servers").detail, /kintone-old/u);
+  assert.equal(find(unsynced, "Legacy server").status, "WARN");
+  assert.ok(unsynced.asks.some((text) => /npm run env:sync/u.test(text) && /restart/u.test(text)));
+  rmSync(path.join(full, ".codex", "ke-env-profiles.json"));
+  assert.equal(find(await runReadiness({ root: full, env: claude, ...noChrome }), "env:sync").status, "WARN");
+  write(full, ".mcp.json", mcpWith("kintone-prod", "kintone-test"));
+  write(full, ".codex/ke-env-profiles.json", "{}");
+
+  // Invalid profile: BLOCKED, names the key only.
+  write(full, envFile, profileEnv(["KE_ENV_TEST_ACCESS", "root"]));
+  const invalid = await runReadiness({ root: full, env: claude, ...noChrome });
+  assert.equal(find(invalid, "Environment profiles").status, "BLOCKED");
+  assert.match(find(invalid, "Environment profiles").detail, /KE_ENV_TEST_ACCESS/u);
+  assert.equal(invalid.verdict, "BLOCKED");
+  assert.doesNotMatch(JSON.stringify(invalid), /SECRETPW-TEST|SECRETTOKEN-PROD/u);
+  write(full, envFile, profileEnv(["KE_ACTIVE_ENV", "TEST"]));
+  assert.match(find(await runReadiness({ root: full, env: claude, ...noChrome }), "Environment profiles").detail, /KE_ACTIVE_ENV is no longer used/u);
+
+  // Fresh copy of .env.example: blank credentials are "needs input", not "blocked".
+  write(full, envFile, readFileSync(new URL("../platform/ke-kintone-mcp/.env.example", import.meta.url), "utf8"));
+  const fresh = await runReadiness({ root: full, env: claude, ...noChrome });
+  assert.equal(find(fresh, "Environment profiles").status, "MISSING");
+  assert.equal(fresh.verdict, "NEEDS INPUT");
+
+  // TLS still blocks in profiles mode.
+  write(full, envFile, profileEnv(["NODE_TLS_REJECT_UNAUTHORIZED", "0"]));
+  assert.equal(find(await runReadiness({ root: full, env: claude, ...noChrome }), "TLS verification").status, "BLOCKED");
+
+  // Production Apps writable (>= edit) must be production + confirmed in the active project's PROJECT.md.
+  write(full, envFile, profileEnv());
+  const noProject = await runReadiness({ root: full, env: claude, ...noChrome });
+  assert.match(find(noProject, "Targets PROD").detail, /no active project.*production writes will be denied/u);
+  write(full, ".codex/ke-active-project.json", JSON.stringify({ schemaVersion: 1, activeProject: "demo" }));
+  const tableHead = "## Environment targets\n\n| Target | Space ID | App ID | Classification | Evidence | Confirmed |\n| --- | --- | --- | --- | --- | --- |\n";
+  write(full, "projects/demo/PROJECT.md", `${tableHead}| None registered yet | — | — | unknown | — | — |\n`);
+  const notListed = await runReadiness({ root: full, env: claude, ...noChrome });
+  assert.match(find(notListed, "Target PROD/120").detail, /App 120 is writable.*not listed in projects\/demo\/PROJECT\.md/u);
+  assert.equal(find(notListed, "Target PROD/121"), undefined, "read-only App is not flagged");
+  write(full, "projects/demo/PROJECT.md", `${tableHead}| Orders | 10 | 120 | test | e | 2026-12-01 |\n`);
+  assert.match(find(await runReadiness({ root: full, env: claude, ...noChrome }), "Target PROD/120").detail, /listed as test/u);
+  write(full, "projects/demo/PROJECT.md", `${tableHead}| Orders | 10 | 120 | production | e | — |\n`);
+  assert.match(find(await runReadiness({ root: full, env: claude, ...noChrome }), "Target PROD/120").detail, /without confirmation/u);
+  write(full, "projects/demo/PROJECT.md", `${tableHead}| Orders | 10 | 120 | production | e | 2026-12-01 |\n`);
+  const confirmed = await runReadiness({ root: full, env: claude, ...noChrome });
+  assert.equal(find(confirmed, "Target PROD/120"), undefined);
+  assert.equal(labels(confirmed).filter((entry) => entry.label.startsWith("Target")).length, 0);
+  // Default access >= edit cannot be enumerated: flagged.
+  write(full, envFile, profileEnv(["KE_ENV_PROD_ACCESS", "edit"]));
+  assert.match(find(await runReadiness({ root: full, env: claude, ...noChrome }), "Targets PROD").detail, /cannot be listed/u);
+  rmSync(path.join(full, ".codex", "ke-active-project.json"));
+  rmSync(path.join(full, "projects"), { recursive: true, force: true });
+  rmSync(path.join(full, ".codex", "ke-env-profiles.json"));
 
   // Probe: undeployed App (live 404, preview 200) vs nonexistent App (both 404).
   const fakeClient = (routes) => ({

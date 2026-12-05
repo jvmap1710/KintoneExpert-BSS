@@ -12,6 +12,8 @@ import {
   TENANT_ROLES,
   validateKintoneBaseUrl,
 } from "../platform/ke-kintone-mcp/scripts/lib/kintone-rest.mjs";
+import { levelAtLeast, serverNameForProfile, summarizeProfile } from "../platform/ke-kintone-mcp/scripts/lib/env-profiles.mjs";
+import { findTarget, parseEnvironmentTargets } from "./lib/project-targets.mjs";
 
 const defaultRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const STATUSES = Object.freeze(["READY", "MISSING", "WARN", "BLOCKED"]);
@@ -154,6 +156,11 @@ function checkHost(root, items) {
     const missing = ["kintone", "playwright", "chrome-devtools"].filter(
       (name) => !new RegExp(`^\\[mcp_servers\\.${name}\\]`, "mu").test(toml),
     );
+    const synced = existsSync(path.join(root, ".codex", "ke-env-profiles.json"));
+    if (synced && /^\[mcp_servers\.kintone-/mu.test(toml)) {
+      const index = missing.indexOf("kintone");
+      if (index >= 0) missing.splice(index, 1);
+    }
     items.push(
       missing.length
         ? item("Host config", ".codex/config.toml", "MISSING", `no [mcp_servers.*] for: ${missing.join(", ")}`, restoreAsk)
@@ -174,7 +181,9 @@ function checkHost(root, items) {
     const missing =
       servers === null
         ? null
-        : ["kintone", "playwright", "chrome-devtools"].filter((name) => !servers[name]);
+        : ["kintone", "playwright", "chrome-devtools"].filter(
+            (name) => !servers[name] && !(name === "kintone" && Object.keys(servers).some((key) => key.startsWith("kintone-"))),
+          );
     items.push(
       missing === null
         ? item("Host config", ".mcp.json", "BLOCKED", "invalid JSON", restoreAsk)
@@ -202,18 +211,139 @@ function checkHost(root, items) {
   );
 }
 
+const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u;
+
+// Active project's Environment targets (PROJECT.md). Read-only; nothing else of the project is read.
+function readActiveProjectTargets(root) {
+  try {
+    const slug = JSON.parse(readFileSync(path.join(root, ".codex", "ke-active-project.json"), "utf8")).activeProject;
+    if (typeof slug !== "string" || !SLUG_PATTERN.test(slug)) return { slug: null, targets: [] };
+    const markdown = readFileSync(path.join(root, "projects", slug, "PROJECT.md"), "utf8");
+    return { slug, targets: parseEnvironmentTargets(markdown) };
+  } catch {
+    return { slug: null, targets: [] };
+  }
+}
+
+function mcpServerNames(root) {
+  try {
+    return Object.keys(JSON.parse(readFileSync(path.join(root, ".mcp.json"), "utf8")).mcpServers ?? {});
+  } catch {
+    return null;
+  }
+}
+
+function checkProfiles({ root, env, state, envPath, items }) {
+  const syncAsk = "run `npm run env:sync` (node scripts/env-sync.mjs), then restart the Claude Code/Codex session once to load the new MCP servers";
+  const profiles = Object.values(state.profiles);
+  const names = mcpServerNames(root);
+  const synced = existsSync(path.join(root, ".codex", "ke-env-profiles.json"));
+  for (const profile of profiles) {
+    const server = serverNameForProfile(profile.name);
+    const placeholder = /your-|example/iu.test(profile.origin ?? "");
+    items.push(
+      item(
+        "Kintone profiles",
+        `Profile ${profile.name}`,
+        placeholder ? "MISSING" : "READY",
+        `${server} role=${profile.role} ${profile.origin} auth=${profile.auth.kind}${profile.auth.basic ? "+basic" : ""} access: ${summarizeProfile(profile).split(" default=")[1]}${placeholder ? " (origin is still a placeholder)" : ""}`,
+        placeholder ? `fill KE_ENV_${profile.name}_BASE_URL and credentials in ${envPath} (never paste secrets in chat)` : undefined,
+      ),
+    );
+    if (names && !names.includes(server)) {
+      items.push(item("Kintone profiles", `Sync ${profile.name}`, "WARN", `${server} is not in .mcp.json`, syncAsk));
+    }
+    if (profile.role === "production" && env.CLAUDECODE !== "1") {
+      items.push(item("Kintone profiles", `Host ${profile.name}`, "WARN", "production profile but the host is not Claude Code; production safeguards (hooks) are not enforced on this host", "run production work in Claude Code only"));
+    }
+  }
+  if (names) {
+    const profileServers = new Set(profiles.map((profile) => serverNameForProfile(profile.name)));
+    const stale = names.filter((name) => name.startsWith("kintone-") && !profileServers.has(name));
+    if (stale.length) {
+      items.push(item("Kintone profiles", "Stale servers", "WARN", `.mcp.json has kintone server(s) without a profile in .env: ${stale.join(", ")}`, syncAsk));
+    }
+    if (names.includes("kintone")) {
+      items.push(item("Kintone profiles", "Legacy server", "WARN", "legacy `kintone` server still in .mcp.json next to profiles", syncAsk));
+    }
+  }
+  if (!synced && profiles.length) {
+    items.push(item("Kintone profiles", "env:sync", "WARN", ".codex/ke-env-profiles.json not found; profiles are not synced to the host", syncAsk));
+  }
+
+  // Cross-check production profiles against the active project's Environment targets.
+  const production = profiles.filter((profile) => profile.role === "production");
+  if (production.length) {
+    const project = readActiveProjectTargets(root);
+    for (const profile of production) {
+      const writable = [...profile.access.apps.entries()].filter(([, level]) => levelAtLeast(level, "edit")).map(([app]) => app);
+      if (levelAtLeast(profile.access.default, "edit") || [...profile.access.spaces.values()].some((level) => levelAtLeast(level, "edit"))) {
+        items.push(item("Kintone profiles", `Targets ${profile.name}`, "WARN", "default or Space access >= edit covers Apps that cannot be listed here; every written App still needs a production row with confirmation in PROJECT.md", "list the writable Apps in KE_ENV_" + profile.name + "_APPS so they can be checked"));
+      }
+      if (!writable.length) continue;
+      if (!project.slug) {
+        items.push(item("Kintone profiles", `Targets ${profile.name}`, "WARN", `Apps ${writable.join(", ")} are writable but no active project exists; production writes will be denied`, "select the project with `node scripts/ke-project.mjs use --project <slug>`"));
+        continue;
+      }
+      for (const app of writable) {
+        const row = findTarget(project.targets, { app });
+        if (!row || row.classification !== "production" || !row.confirmedBy) {
+          const found = row ? `listed as ${row.classification}${row.confirmedBy ? "" : " without confirmation"}` : "not listed";
+          items.push(item("Kintone profiles", `Target ${profile.name}/${app}`, "WARN", `App ${app} is writable (>= edit) on production profile ${profile.name} but is ${found} in projects/${project.slug}/PROJECT.md`, `record App ${app} as production with the user's confirmation in the Environment targets table of ${project.slug}, or lower its access in ${envPath}`));
+        }
+      }
+    }
+  }
+}
+
 async function checkKintone(root, env, items, { platform, readRegistry, now }) {
   const envPath = path.join(root, "platform", "ke-kintone-mcp", ".env");
   const fillAsk = `fill KINTONE_BASE_URL and one auth method (KINTONE_USERNAME + KINTONE_PASSWORD, or KINTONE_API_TOKEN) in ${envPath} (copy .env.example first if missing; never paste secrets in chat)`;
-  const effective = await loadEffectiveConfig({ env, envFilePath: envPath });
-  const fileOnly = await loadEffectiveConfig({ env: {}, envFilePath: envPath });
+  // argv is pinned so readiness reads every profile instead of the flags of this process.
+  const loadOptions = { argv: ["node", "ke-readiness"], tolerateProfileErrors: true };
+  const effective = await loadEffectiveConfig({ env, envFilePath: envPath, ...loadOptions });
+  const fileOnly = await loadEffectiveConfig({ env: {}, envFilePath: envPath, ...loadOptions });
   const values = effective.values;
+  const state = effective.profileState;
 
   items.push(
     effective.filePresent
       ? item("Kintone config", ".env file", "READY", envPath)
       : item("Kintone config", ".env file", "MISSING", `not found: ${envPath}`, fillAsk),
   );
+
+  const tlsSources = [];
+  const asksTls = [];
+  if (String(fileOnly.values[TLS_VAR] ?? "").trim() === "0") {
+    tlsSources.push(".env");
+    asksTls.push(`delete ${TLS_VAR} from ${envPath}`);
+  }
+  if (String(env[TLS_VAR] ?? "").trim() === "0") {
+    const fix = tlsProcessFix(platform, readRegistry);
+    tlsSources.push(`process environment: ${fix.scope}`);
+    asksTls.push(fix.ask);
+  }
+  const tlsItem = tlsSources.length
+    ? item(
+        "Kintone config",
+        "TLS verification",
+        "BLOCKED",
+        `${TLS_VAR}=0 from ${tlsSources.join(" and ")}; credentialed Kintone calls are refused`,
+        asksTls.join("; also "),
+      )
+    : item("Kintone config", "TLS verification", "READY", "certificate verification not disabled");
+
+  if (state.mode === "invalid") {
+    items.push(item("Kintone config", "Environment profiles", state.incomplete ? "MISSING" : "BLOCKED", state.error, `fix the key named above in ${envPath} (key names only are shown; values are never printed); delete or comment out a profile block you do not use`));
+    items.push(tlsItem);
+    return;
+  }
+  if (state.mode === "profiles") {
+    checkProfiles({ root, env, state, envPath, items });
+    items.push(tlsItem);
+    return;
+  }
+  items.push(item("Kintone config", "Environment profiles", "WARN", "legacy single-environment .env (KINTONE_* keys); production safeguards need KE_ENV_<NAME>_* profiles (see .env.example)"));
 
   let baseStatus;
   try {
@@ -241,28 +371,7 @@ async function checkKintone(root, env, items, { platform, readRegistry, now }) {
     items.push(item("Kintone config", "Basic auth", "WARN", "only one of KINTONE_BASIC_AUTH_USERNAME/PASSWORD is set", `set both or neither basic-auth keys in ${envPath}`));
   }
 
-  const tlsSources = [];
-  const asksTls = [];
-  if (String(fileOnly.values[TLS_VAR] ?? "").trim() === "0") {
-    tlsSources.push(".env");
-    asksTls.push(`delete ${TLS_VAR} from ${envPath}`);
-  }
-  if (String(env[TLS_VAR] ?? "").trim() === "0") {
-    const fix = tlsProcessFix(platform, readRegistry);
-    tlsSources.push(`process environment: ${fix.scope}`);
-    asksTls.push(fix.ask);
-  }
-  items.push(
-    tlsSources.length
-      ? item(
-          "Kintone config",
-          "TLS verification",
-          "BLOCKED",
-          `${TLS_VAR}=0 from ${tlsSources.join(" and ")}; credentialed Kintone calls are refused`,
-          asksTls.join("; also "),
-        )
-      : item("Kintone config", "TLS verification", "READY", "certificate verification not disabled"),
-  );
+  items.push(tlsItem);
 
   const role = resolveTenantRole(values);
   items.push(

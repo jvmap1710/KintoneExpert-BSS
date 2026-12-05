@@ -232,10 +232,30 @@ function mcpAggregateHash(entries) {
 
 // Merge KE servers into a user's .mcp.json. Fails closed on invalid JSON (never overridden by --force)
 // and on same-named servers that KE did not install; --force only replaces such colliding servers.
-function mergeMcpJson(currentText, sourceContent, previousHashes, force) {
+// env:sync adds env.KE_BROWSER_ALLOWED_ORIGINS to the playwright entry. That key is not a user
+// modification: ignore it when comparing with the KE definition and carry it over on upgrade.
+const SYNCED_ENV_KEY = "KE_BROWSER_ALLOWED_ORIGINS";
+
+function withoutSyncedEnv(entry) {
+  if (!isPlainObject(entry) || !isPlainObject(entry.env) || !Object.hasOwn(entry.env, SYNCED_ENV_KEY)) return entry;
+  const { [SYNCED_ENV_KEY]: _synced, ...restEnv } = entry.env;
+  const { env: _env, ...rest } = entry;
+  return Object.keys(restEnv).length ? { ...rest, env: restEnv } : rest;
+}
+
+// When `.codex/ke-env-profiles.json` exists (env:sync), the legacy `kintone` server is replaced by
+// per-profile `kintone-<name>` servers: it is not re-added, and `kintone-*` entries are never touched.
+function mergeMcpJson(currentText, sourceContent, previousHashes, force, { skipLegacyKintone = false } = {}) {
   const { source, entries } = keMcpEntries(sourceContent);
   const render = (value) => `${JSON.stringify(value, null, 2)}\n`;
-  if (!currentText.trim()) return { merged: render(source), entries };
+  const managedKeys = skipLegacyKintone ? mcpServerKeys.filter((key) => key !== "kintone") : mcpServerKeys;
+  if (!currentText.trim()) {
+    if (skipLegacyKintone) {
+      const { kintone: _legacy, ...rest } = source.mcpServers ?? {};
+      return { merged: render({ ...source, mcpServers: rest }), entries };
+    }
+    return { merged: render(source), entries };
+  }
   let current;
   try { current = JSON.parse(currentText.replace(/^\uFEFF/u, "")); }
   catch (error) { throw new Error(`Existing .mcp.json is not valid JSON (${error.message}). No files changed; fix or move the file, then retry. --force does not override this.`); }
@@ -246,16 +266,20 @@ function mergeMcpJson(currentText, sourceContent, previousHashes, force) {
   const servers = current.mcpServers ?? {};
   const newHashes = mcpEntryHashes(entries);
   const collisions = [];
-  for (const key of mcpServerKeys) {
+  for (const key of managedKeys) {
     if (!Object.hasOwn(servers, key)) continue;
-    const hash = digestContent(canonicalJson(servers[key]));
+    const hash = digestContent(canonicalJson(withoutSyncedEnv(servers[key])));
     if (hash === newHashes[key] || (previousHashes && hash === previousHashes[key])) continue;
     collisions.push(key);
   }
   if (collisions.length && !force) {
     throw new Error(`Existing .mcp.json server(s) ${collisions.join(", ")} differ from the KE-managed definition and were not installed unmodified by KE. No files changed. Rename your server(s), or re-run with --force only if KE should replace them.`);
   }
-  for (const key of mcpServerKeys) servers[key] = entries[key];
+  const syncedOrigins = servers.playwright?.env?.[SYNCED_ENV_KEY];
+  for (const key of managedKeys) servers[key] = entries[key];
+  if (typeof syncedOrigins === "string" && managedKeys.includes("playwright")) {
+    servers.playwright = { ...entries.playwright, env: { ...(entries.playwright.env ?? {}), [SYNCED_ENV_KEY]: syncedOrigins } };
+  }
   current.mcpServers = servers;
   return { merged: render(current), entries };
 }
@@ -394,6 +418,29 @@ function inspectKeTables(content) {
     }
   }
   return entries;
+}
+
+const ENV_PROFILES_BEGIN = "# >>> KE ENV PROFILES >>>";
+const ENV_PROFILES_END = "# <<< KE ENV PROFILES <<<";
+
+// env:sync owns this block (kintone-<name> servers and the playwright env table); it is not user content.
+function withoutEnvProfilesBlock(content) {
+  const start = content.indexOf(ENV_PROFILES_BEGIN);
+  const finish = content.indexOf(ENV_PROFILES_END);
+  if (start < 0 || finish < start) return content;
+  return `${content.slice(0, start)}${content.slice(finish + ENV_PROFILES_END.length)}`;
+}
+
+// With env-synced profiles the legacy [mcp_servers.kintone] table must not come back on upgrade.
+function stripLegacyKintoneToml(content) {
+  const lines = content.split("\n");
+  const index = lines.findIndex((line) => /^\[mcp_servers\.kintone\]\s*$/u.test(line));
+  if (index < 0) return content;
+  let end = index + 1;
+  while (end < lines.length && lines[end].trim() !== "" && !/^\s*\[/u.test(lines[end])) end += 1;
+  if (end < lines.length && lines[end].trim() === "") end += 1;
+  lines.splice(index, end - index);
+  return lines.join("\n");
 }
 
 function validateTomlCollisions(unmanagedContent, managedContent) {
@@ -742,12 +789,16 @@ async function collectPreflight(target, isUpgrade, force, enableAllTools = false
   const journalPath = path.join(target, ".codex", "ke-install-transaction.json");
   if (await exists(journalPath)) throw new Error("A prior install transaction needs recovery. Run `npx kintone-expert-bss recover --directory <path>` first.");
   const previousManifest = await readUpgradeManifest(target, isUpgrade);
+  const profilesSynced = await exists(path.join(target, ".codex", "ke-env-profiles.json"));
   const mergedFiles = new Map();
   const managedDefinitions = managedMarkerDefinitions;
   for (const [payloadPath, label] of managedDefinitions) {
     const source = payloadFiles.find((file) => file.path === payloadPath);
     if (!source) throw new Error(`Embedded payload is missing ${payloadPath}.`);
-    const content = payloadPath === ".codex/config.toml" ? platformConfigContent(source.content) : source.content;
+    let content = payloadPath === ".codex/config.toml" ? platformConfigContent(source.content) : source.content;
+    if (payloadPath === ".codex/config.toml" && profilesSynced) {
+      content = Buffer.from(stripLegacyKintoneToml(content.toString("utf8").replace(/\r\n/gu, "\n")), "utf8");
+    }
     const relative = payloadDestination(source);
     const destination = path.join(target, relative);
     const current = await exists(destination) ? await readFile(destination, "utf8") : "";
@@ -757,7 +808,7 @@ async function collectPreflight(target, isUpgrade, force, enableAllTools = false
       const end = "# <<< KE KIT: CODEX CONFIG <<<";
       const start = merged.indexOf(begin);
       const finish = merged.indexOf(end);
-      validateTomlCollisions(`${merged.slice(0, start)}${merged.slice(finish + end.length)}`, content.toString("utf8"));
+      validateTomlCollisions(withoutEnvProfilesBlock(`${merged.slice(0, start)}${merged.slice(finish + end.length)}`), content.toString("utf8"));
       const previousStart = current.indexOf(begin);
       const previousEnd = current.indexOf(end);
       const previousBlock = previousStart >= 0 && previousEnd > previousStart
@@ -776,7 +827,7 @@ async function collectPreflight(target, isUpgrade, force, enableAllTools = false
     if (!source) throw new Error(`Embedded payload is missing ${mcpFilePath}.`);
     const destination = path.join(target, mcpFilePath);
     const current = await exists(destination) ? await readFile(destination, "utf8") : "";
-    const { merged, entries } = mergeMcpJson(current, source.content, previousManifest?.mcpEntryHashes, force);
+    const { merged, entries } = mergeMcpJson(current, source.content, previousManifest?.mcpEntryHashes, force, { skipLegacyKintone: profilesSynced });
     mergedFiles.set(mcpFilePath, { destination: mcpFilePath, content: source.content, merged, mcpEntries: entries });
   }
 

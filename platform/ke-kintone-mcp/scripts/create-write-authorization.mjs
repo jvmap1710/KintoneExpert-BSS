@@ -24,7 +24,7 @@ function argument(name) {
 async function main() {
   assertKnownFlags(process.argv, {
     valued: [
-      "operation", "project", "environment", "app", "guest-space", "approval-reference", "valid-hours", "target",
+      "operation", "project", "environment", "profile", "app", "guest-space", "approval-reference", "valid-hours", "target",
       "config", "file", "zip", "name", "removed-states", "removed-actions-json", "removed-views-json",
       "removed-reports-json", "broaden-everyone-json",
     ],
@@ -34,6 +34,7 @@ async function main() {
   const operation = argument("operation");
   const project = argument("project");
   const environment = argument("environment");
+  const profile = argument("profile") ?? null;
   const appId = argument("app");
   const guestSpaceId = argument("guest-space") ?? null;
   const approvalReference = argument("approval-reference");
@@ -63,6 +64,7 @@ async function main() {
     project,
     tenantOrigin: tenant.origin,
     environment,
+    profile,
     appId: tenantScope ? null : appId,
     guestSpaceId,
     approvalReference,
@@ -174,6 +176,7 @@ async function main() {
       authorizationFile: fileName,
       tenantOrigin: tenant.origin,
       environment,
+      profile,
       appId: tenantScope ? null : appId,
       guestSpaceId,
       operation,

@@ -8,6 +8,7 @@ import {
   TENANT_ROLES,
   validateKintoneBaseUrl,
 } from "./lib/kintone-rest.mjs";
+import { summarizeProfile } from "./lib/env-profiles.mjs";
 
 const envPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../.env");
 
@@ -29,7 +30,7 @@ export function describeTlsSource(processEnv, fileValues) {
 }
 
 async function main() {
-  const config = await loadEffectiveConfig({ envFilePath: envPath });
+  const config = await loadEffectiveConfig({ envFilePath: envPath, tolerateProfileErrors: true });
   const values = config.values;
   reportConfigConflicts(config);
 
@@ -37,6 +38,22 @@ async function main() {
     return fail(`Missing ${envPath}. Copy .env.example to .env and set the required key names.`);
   }
 
+  const state = config.profileState;
+  if (state.mode === "invalid") {
+    return fail(`Invalid environment profile in ${envPath}: ${state.error} Values are never printed.`);
+  }
+  if (state.mode === "profiles" && !state.selected) {
+    // No --profile: validate and list every profile (names, roles, origins, access; never secrets).
+    try {
+      assertSecureTls(values);
+    } catch (error) {
+      return fail(`${error.message} Run \`node scripts/ke-readiness.mjs\` for details.`);
+    }
+    for (const profile of Object.values(state.profiles)) console.log(`  ${summarizeProfile(profile)} auth=${profile.auth.kind}`);
+    console.log(`Configuration looks valid (${Object.keys(state.profiles).length} profiles). Pass --profile NAME to check one profile. No connection test was run.`);
+    console.log("Run `npm run env:sync` after changing profiles, then restart the session once.");
+    return;
+  }
   let baseUrl;
   try {
     baseUrl = validateKintoneBaseUrl(values.KINTONE_BASE_URL);
@@ -88,6 +105,7 @@ async function main() {
     `Configuration looks valid (${baseUrl.origin}; ${hasPassword ? "username/password" : "API token"} auth). No connection test was run.`,
   );
   console.log(`Tenant role: ${tenantRole.role} (per-App classification required for writes)`);
+  if (state.mode === "profiles") console.log(`Profile ${state.selected}: ${summarizeProfile(state.profiles[state.selected])}`);
 }
 
 await main();

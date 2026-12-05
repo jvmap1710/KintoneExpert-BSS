@@ -1305,6 +1305,19 @@ try {
     // authorization shape: tenant scope, no App; malformed limits and App ids are rejected
     await assert.rejects(loadTenantApproval({ configSha256: "x" }), /Plug-in install authorization limits/u);
     await assert.rejects(loadTenantApproval(installLimits(), { app: "47" }), /does not match the explicit/u);
+    // Profile binding: a record issued for profile PROD loads only with --profile PROD (and legacy records only without one).
+    {
+      await saveApproval({ ...approvalRecord({ limits: installLimits() }), app: null, operation: "plugin.install", profile: "PROD" });
+      const loadWith = (profile) => loadMutationAuthorization({
+        repositoryRoot: testRoot, project: projectSlug, authorizationFile, tenantOrigin, environment,
+        operation: "plugin.install", profile,
+      });
+      await assert.rejects(loadWith(null), /does not match the explicit project, tenant, environment, profile/u);
+      await assert.rejects(loadWith("TEST"), /profile/u);
+      assert.equal((await loadWith("PROD")).profile, "PROD");
+      await saveApproval({ ...approvalRecord({ limits: installLimits() }), app: null, operation: "plugin.install" });
+      await assert.rejects(loadWith("PROD"), /profile/u);
+    }
     await assert.rejects(
       loadMutationAuthorization({
         repositoryRoot: testRoot, project: projectSlug, authorizationFile, tenantOrigin, environment,

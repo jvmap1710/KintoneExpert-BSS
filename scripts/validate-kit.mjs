@@ -41,6 +41,10 @@ for (const required of [
   "scripts/test-runtime-hardening.mjs",
   "scripts/ke-project.mjs",
   "scripts/lib/project-state.mjs",
+  "scripts/lib/project-targets.mjs",
+  "scripts/env-sync.mjs",
+  "scripts/test-env-sync.mjs",
+  "scripts/test-project-targets.mjs",
   "scripts/migrate-projects.mjs",
   "scripts/eval-router-contract.mjs",
   "scripts/eval-agent-live.mjs",
@@ -64,6 +68,8 @@ for (const required of [
   "platform/ke-kintone-mcp/scripts/test-connection.mjs",
   "platform/ke-kintone-mcp/scripts/start-mcp.mjs",
   "platform/ke-kintone-mcp/scripts/lib/kintone-rest.mjs",
+  "platform/ke-kintone-mcp/scripts/lib/env-profiles.mjs",
+  "platform/ke-kintone-mcp/scripts/test-env-profiles.mjs",
   "platform/ke-kintone-mcp/scripts/lib/customization-verification.mjs",
   "platform/ke-kintone-mcp/scripts/lib/process-management-verification.mjs",
   "platform/ke-kintone-mcp/scripts/stage-app-customization.mjs",
@@ -246,7 +252,7 @@ if (
 }
 if (
   packageJson.scripts?.["test:runtime"] !==
-  "node scripts/test-runtime-helpers.mjs && node ../../scripts/test-runtime-hardening.mjs"
+  "node scripts/test-env-profiles.mjs && node scripts/test-runtime-helpers.mjs && node ../../scripts/test-runtime-hardening.mjs"
 ) {
   failures.push("Kintone package: isolated runtime regression suite is missing");
 }
@@ -261,7 +267,7 @@ const kintoneRestRuntime = await readText(
   "platform/ke-kintone-mcp/scripts/lib/kintone-rest.mjs",
 );
 for (const contract of [
-  "values: { ...fileValues, ...inheritedValues }",
+  "{ ...fileValues, ...inheritedValues }",
   "redirect: \"error\"",
   "Read back the target state before any retry",
   "Authorization file changed after validation",
@@ -648,6 +654,31 @@ for (const statement of [
 for (const server of ["playwright", "chrome-devtools"]) {
   if (!config.includes(`[mcp_servers.${server}]`)) {
     failures.push(`.codex/config.toml: ${server} MCP is not registered`);
+  }
+}
+// Kintone MCP servers must agree between Claude Code (.mcp.json) and Codex (.codex/config.toml).
+// Shipped template: the single legacy `kintone` server. After `npm run env:sync`
+// (.codex/ke-env-profiles.json exists): one env-synced `kintone-<name>` per profile in both files.
+{
+  let mcpServers = {};
+  try {
+    mcpServers = JSON.parse(await readText(".mcp.json")).mcpServers ?? {};
+  } catch {
+    failures.push(".mcp.json: invalid JSON");
+  }
+  const mcpKintone = Object.keys(mcpServers).filter((name) => name === "kintone" || name.startsWith("kintone-")).sort();
+  const tomlKintone = [...config.matchAll(/^\[mcp_servers\.(kintone(?:-[a-z0-9-]+)?)\]/gmu)].map((match) => match[1]).sort();
+  if (!(await exists(".codex/ke-env-profiles.json"))) {
+    if (mcpKintone.join() !== "kintone" || tomlKintone.join() !== "kintone") {
+      failures.push("kintone MCP: the shipped template must register exactly the legacy `kintone` server in .mcp.json and .codex/config.toml");
+    }
+  } else {
+    if (mcpKintone.includes("kintone") || tomlKintone.includes("kintone")) {
+      failures.push("kintone MCP: legacy `kintone` must not coexist with env-synced kintone-<name> servers (run `npm run env:sync`)");
+    }
+    if (mcpKintone.join() !== tomlKintone.join() || !mcpKintone.length) {
+      failures.push(`kintone MCP: env-synced servers differ between .mcp.json (${mcpKintone.join(", ") || "none"}) and .codex/config.toml (${tomlKintone.join(", ") || "none"}); run \`npm run env:sync\``);
+    }
   }
 }
 const channelFallback = await readText(
