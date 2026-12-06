@@ -53,6 +53,10 @@ for (const required of [
   "platform/ke-kintone-mcp/scripts/lib/app-state-apply.mjs",
   "platform/ke-kintone-mcp/scripts/app-restore.mjs",
   "platform/ke-kintone-mcp/scripts/test-restore.mjs",
+  "platform/ke-kintone-mcp/scripts/app-migrate-plan.mjs",
+  "platform/ke-kintone-mcp/scripts/lib/app-migrate.mjs",
+  "platform/ke-kintone-mcp/scripts/test-migrate.mjs",
+  "skills/ke-engineer-leba/references/production-change-runbook.md",
   "scripts/lib/audit-log.mjs",
   "scripts/test-ke-guard.mjs",
   "platform/claude/settings.json",
@@ -266,7 +270,7 @@ if (
 }
 if (
   packageJson.scripts?.["test:runtime"] !==
-  "node scripts/test-env-profiles.mjs && node scripts/test-runtime-helpers.mjs && node scripts/test-snapshot.mjs && node scripts/test-restore.mjs && node ../../scripts/test-runtime-hardening.mjs"
+  "node scripts/test-env-profiles.mjs && node scripts/test-runtime-helpers.mjs && node scripts/test-snapshot.mjs && node scripts/test-restore.mjs && node scripts/test-migrate.mjs && node ../../scripts/test-runtime-hardening.mjs"
 ) {
   failures.push("Kintone package: isolated runtime regression suite is missing");
 }

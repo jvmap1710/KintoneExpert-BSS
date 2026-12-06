@@ -15,7 +15,7 @@
     "projectType": "demo",
     "firstRole": "LeBa",
     "workspaceAction": "select-or-create",
-    "needsClarification": false
+    "needsClarification": true
   },
   {
     "id": "build-existing-project-offline",
@@ -219,7 +219,7 @@
     "id": "direct-sa-vi",
     "prompt": "LauDe, một app hay nhiều app cho quy trình mua hàng? Chỉ tư vấn offline, không cần dự án.",
     "entryRoute": "expert-consultation",
-    "projectType": "analysis",
+    "projectType": "none",
     "firstRole": "LauDe",
     "workspaceAction": "none",
     "needsClarification": false
@@ -228,7 +228,7 @@
     "id": "direct-tester-cases-en",
     "prompt": "Mit, write test cases for an overtime approval form from this description. Offline only; do not access Kintone or start a project.",
     "entryRoute": "expert-consultation",
-    "projectType": "analysis",
+    "projectType": "none",
     "firstRole": "Mit",
     "workspaceAction": "none",
     "needsClarification": false
@@ -250,5 +250,35 @@
     "firstRole": "Mit",
     "workspaceAction": "select-or-create",
     "needsClarification": true
+  },
+  {
+    "id": "production-migrate-vi",
+    "prompt": "migrate app dev lên production",
+    "entryRoute": "project-delivery",
+    "projectType": "customer",
+    "firstRole": "LeBa",
+    "workspaceAction": "select-or-create",
+    "needsClarification": false,
+    "needsRunbook": true
+  },
+  {
+    "id": "production-rollback-en",
+    "prompt": "Roll back yesterday's production change.",
+    "entryRoute": "project-delivery",
+    "projectType": "customer",
+    "firstRole": "LeBa",
+    "workspaceAction": "select-or-create",
+    "needsClarification": false,
+    "needsRunbook": true
+  },
+  {
+    "id": "production-restore-vi",
+    "prompt": "restore app 120 về snapshot hôm qua",
+    "entryRoute": "project-delivery",
+    "projectType": "customer",
+    "firstRole": "LeBa",
+    "workspaceAction": "select-or-create",
+    "needsClarification": false,
+    "needsRunbook": true
   }
 ]

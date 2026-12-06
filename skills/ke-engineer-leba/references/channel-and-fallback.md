@@ -36,6 +36,8 @@ use a narrowly scoped helper built under the existing authentication and
 authorization conventions, or ask the user to approve that exact REST call.
 Never use ad-hoc credential headers or an unguarded project-local script.
 
+The production guard applies to MCP and browser through the hook, and to Kit REST scripts through tickets (`production-guard.md`).
+
 Use Playwright (tier 3) for plug-in settings pages, UI-only features, visual and
 runtime evidence and user-guide capture; state the gap before switching.
 Browser writes follow the same approval scope.

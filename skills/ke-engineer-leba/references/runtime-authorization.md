@@ -67,6 +67,8 @@ Space. The record's operation is exactly one of `app-customization.stage`,
 `app-plugins.stage`, `plugin.install`, `app.deploy`, `app-acl.stage`, `field-acl.stage` or
 `record-acl.stage`.
 
+Production tickets also use `mcp.change` (all MCP write tools of one change, `--tools`), `app.restore` (bound to a snapshot or migrate dir) and `app.revert` (discard preview changes); see `production-change-runbook.md`.
+
 ACL stage commands (`app-acl:stage`, `field-acl:stage`, `record-acl:stage`) additionally
 take `--config <path>` and `--allow-removals` (needed whenever the config removes entries;
 the removals must also be in the config so they are bound into the authorization).

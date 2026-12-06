@@ -22,6 +22,7 @@ timeouts and intentional tool restrictions do not establish a capability gap;
 diagnose them without switching channels.
 
 Production profile work: read `references/production-guard.md` first (hook, ticket, PROJECT.md rules).
+Production change, migrate (dev to production), deploy, restore or rollback: follow `references/production-change-runbook.md` step by step.
 
 Mandatory: read `references/kintone-permission-model.md` before designing, reviewing
 or changing any permission (layers, first-matching order, Everyone last).

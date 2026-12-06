@@ -157,7 +157,9 @@ npm --prefix platform/ke-kintone-mcp run app:deploy -- --project <slug> --enviro
 
 Revert chỉ bỏ thay đổi preview, không deploy. Kiểm tra audit: `node scripts/audit-verify.mjs` (mã thoát 1 và chỉ ra dòng bị hỏng).
 
-**Giới hạn rc.1:** chưa restore cài đặt live từ snapshot, chưa migrate dev sang prod; nội dung file JS/CSS chưa được snapshot (plug-in chỉ chụp được phần API cho phép); đăng nhập bằng password không dùng được khi bật 2FA; cắt bớt đuôi audit log chưa được phát hiện; thao tác click/gõ trong trình duyệt không kiểm được theo từng App. Nếu hook chặn, đọc lý do một dòng và làm theo lệnh nó nêu, không đi đường khác (REST, trình duyệt, shell) để né.
+**Restore và migrate:** `app:restore --snapshot <thư mục>` đưa App về trạng thái snapshot ở preview (không deploy; deploy cần phiếu `app.deploy` riêng). `app:migrate-plan --from <snapshot dev> --to-profile PROD --to-app 120 --map <mapping.json>` đổi App ID, user, nhóm, tổ chức theo file mapping (`projects/<slug>/private/mappings/`), chặn nếu thiếu mapping, rồi ghi bản mong muốn + `migrate-plan.md` (diff, rủi ro). Thứ tự các bước và lệnh: `skills/ke-engineer-leba/references/production-change-runbook.md`.
+
+**Giới hạn:** plug-in và icon dạng file phải cấu hình tay (restore không làm); đăng nhập bằng password không dùng được khi bật 2FA; cắt bớt đuôi audit log chưa được phát hiện; thao tác click/gõ trong trình duyệt không kiểm được theo từng App. Nếu hook chặn, đọc lý do một dòng và làm theo lệnh nó nêu, không đi đường khác (REST, trình duyệt, shell) để né.
 
 ## Browser evidence
 

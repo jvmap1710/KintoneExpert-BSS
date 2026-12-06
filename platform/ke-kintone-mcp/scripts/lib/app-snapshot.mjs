@@ -7,7 +7,7 @@ import { isDeepStrictEqual } from "node:util";
 
 export const SNAPSHOT_CONCURRENCY = 4;
 export const MAX_BACKUP_RECORDS = 10_000;
-const sha = (value) => createHash("sha256").update(value).digest("hex");
+export const sha = (value) => createHash("sha256").update(value).digest("hex");
 const isAppId = (value) => /^[1-9]\d*$/u.test(String(value ?? ""));
 
 // [area, file, path after /k/v1 (lang=true adds lang=default), appParam]. Preview mode prefixes /preview.
@@ -170,6 +170,34 @@ export async function takeSnapshot({ client, app, preview = false, profile = nul
     app: String(app), dir, revision, manifestSha256: sha(manifestText),
     ok: Object.keys(read.data).length, total: read.areaCount, unreadable,
   };
+}
+
+/**
+ * Write area data (+ optional customization file bodies from loadSnapshot) as a snapshot-format directory with a hashed manifest.
+ * Used by app:migrate-plan so app:restore / authorize:write read it like a snapshot. -> { dir, manifest, manifestSha256 }
+ */
+export async function writeSnapshotDir({ dir, data, customizationFiles = [], manifest }) {
+  await mkdir(dir, { recursive: true });
+  const files = {};
+  for (const [file, value] of Object.entries(data).sort(([a], [b]) => a.localeCompare(b))) {
+    const text = `${JSON.stringify(value, null, 2)}\n`;
+    await writeFile(path.join(dir, file), text, "utf8");
+    files[file] = sha(text);
+  }
+  if (customizationFiles.length) {
+    await mkdir(path.join(dir, "files"), { recursive: true });
+    for (const body of customizationFiles) {
+      await writeFile(path.join(dir, body.path), body.bytes);
+      files[body.path] = sha(body.bytes);
+    }
+    const indexText = `${JSON.stringify(customizationFiles.map(({ bytes: _bytes, ...item }) => item), null, 2)}\n`;
+    await writeFile(path.join(dir, CUSTOMIZATION_FILES_INDEX), indexText, "utf8");
+    files[CUSTOMIZATION_FILES_INDEX] = sha(indexText);
+  }
+  const full = { ...manifest, files };
+  const manifestText = `${JSON.stringify(full, null, 2)}\n`;
+  await writeFile(path.join(dir, "manifest.json"), manifestText, "utf8");
+  return { dir, manifest: full, manifestSha256: sha(manifestText) };
 }
 
 export function snapshotLine(result, relativeTo) {

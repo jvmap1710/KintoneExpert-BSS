@@ -1,6 +1,6 @@
 # Production guard (Claude Code hook)
 
-Load this only for work on a `production` profile. All checks run in code
+Load this only for work on a `production` profile. The order of steps (snapshot, plan, ticket, stage, deploy, rollback) is in `production-change-runbook.md`; this file is the rules and command reference. All checks run in code
 (`scripts/hooks/ke-guard.mjs` + `platform/ke-kintone-mcp/scripts/lib/access-policy.mjs`);
 you spend no tokens on them. Deny reasons are one line with the next step.
 

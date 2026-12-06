@@ -113,6 +113,8 @@ full smoke/UAT follows the existing completion and approval gates.
 
 ## Release to existing production
 
+For a production target, run the fixed step order in `production-change-runbook.md` (snapshot, `app:migrate-plan` with a mapping file, ticket, preview, deploy, rollback).
+
 1. Compare three inputs: source baseline at clone time, current production,
    and accepted dev changes. Classify intended changes, environment-only
    differences and production drift. Resolve overlapping drift with the owner;

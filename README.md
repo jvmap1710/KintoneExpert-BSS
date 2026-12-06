@@ -181,8 +181,11 @@ Guard (hook của Claude Code) làm gì:
 - Ghi audit log nối hash; kiểm tra bằng `node scripts/audit-verify.mjs`.
 - Hủy được thay đổi preview chưa deploy (revert).
 
-Giới hạn của rc.1: chưa có restore từ snapshot và migrate dev sang prod (dự kiến v1.1.0);
-nội dung file JS/CSS chưa được snapshot; đăng nhập bằng password không dùng được khi bật 2FA
+Khôi phục: `app:restore` đưa snapshot về preview (deploy là bước riêng, cần phiếu riêng); `app:migrate-plan` đổi App ID/user/nhóm
+theo file mapping từ snapshot dev thành bản mong muốn cho prod (thiếu mapping thì chặn). Thứ tự các bước:
+`skills/ke-engineer-leba/references/production-change-runbook.md`.
+
+Giới hạn: plug-in và icon dạng file phải làm tay; đăng nhập bằng password không dùng được khi bật 2FA
 (dùng tài khoản tích hợp không 2FA hoặc API token). Hook chỉ chặn tool MCP và trình duyệt,
 không chặn lệnh shell tự viết: tài khoản production nên có quyền tối thiểu. Nâng cấp: chạy `upgrade` không kèm `--skip-deps`.
 Chi tiết: [USER-GUIDE](docs/USER-GUIDE.md) và [release notes](docs/RELEASE-1.1.0-rc.1.md).

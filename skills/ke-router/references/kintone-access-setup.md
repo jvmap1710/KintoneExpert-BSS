@@ -13,6 +13,8 @@ write still follows the Environment safety rules in `AGENTS.md`.
 - **API token** (`KINTONE_API_TOKEN`, up to 9, comma-separated): issued per App
   and limited to its checked permissions (view / add / edit / delete / App
   management). It cannot create Apps or Spaces and some endpoints reject it.
+- **Production:** use a dedicated integration account with the minimum Kintone permissions (only the target Apps/Spaces; App management only where deploy is needed), never a personal admin account.
+- Password REST login fails when 2FA is on for the account; and a Kintone IP-restriction must allow the machine running the Kit.
 - Configure exactly one method. Optional Basic auth and proxy keys are in `.env.example`.
 
 ## Permission matrix
