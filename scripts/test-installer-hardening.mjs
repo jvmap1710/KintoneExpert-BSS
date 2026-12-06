@@ -388,7 +388,7 @@ try {
   assert.match(initialInstall.stdout, /Ngôn ngữ chat: English/u);
   assert.doesNotMatch(initialInstall.stdout, /preserved|giữ nguyên;/u, "fresh install must show the resolved defaults");
   assert.match(initialInstall.stdout, /node scripts\/ke-readiness\.mjs/u);
-  assert.match(initialInstall.stdout, /kintone, playwright, chrome-devtools/u);
+  assert.match(initialInstall.stdout, /kintone-<tên> khi dùng nhiều môi trường, playwright, chrome-devtools/u);
   assert.match(initialInstall.stdout, /"hello" hoặc "xin chào"/u);
   assert.match(initialInstall.stdout, /không đồng nghĩa có quyền ghi/u);
   assert.doesNotMatch(initialInstall.stdout, /APPROVAL_REFERENCE|test:connection/u, "success message no longer shows the approval-reference command");

@@ -1397,7 +1397,8 @@ async function installerMain() {
     }
     console.log("Tiếp theo:");
     console.log("1. Khi cần kết nối Kintone: điền platform/ke-kintone-mcp/.env (copy từ .env.example), rồi chạy: node scripts/ke-readiness.mjs");
-    console.log("2. Claude Code: mở thư mục này, duyệt 3 MCP server (kintone, playwright, chrome-devtools), kiểm tra bằng /mcp.");
+    console.log("   Nhiều môi trường/production: khai báo profile trong .env rồi chạy node scripts/env-sync.mjs");
+    console.log("2. Claude Code: mở thư mục này, duyệt các MCP server KE (kintone hoặc kintone-<tên> khi dùng nhiều môi trường, playwright, chrome-devtools), kiểm tra bằng /mcp.");
     console.log("   Codex: trust project rồi reload, kiểm tra bằng /mcp.");
     console.log('3. Chat mới gõ "hello" hoặc "xin chào" để bắt đầu.');
     console.log("Lưu ý: tool được nạp không đồng nghĩa có quyền ghi; ghi/deploy/xoá vẫn cần duyệt.");

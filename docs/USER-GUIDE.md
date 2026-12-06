@@ -119,6 +119,46 @@ node platform/ke-kintone-mcp/scripts/test-connection.mjs --environment test --ap
 Không cần điền credentials hoặc chạy probe để chào hỏi, tư vấn offline hay bắt
 đầu phân tích không cần Kintone.
 
+## Dùng cho production (Claude Code)
+
+Production chỉ được hỗ trợ trên Claude Code (có hook guard). Codex chưa chặn được ghi trước khi gọi tool, nên chỉ dùng profile test.
+
+**Cấu hình (một lần):**
+
+1. Điền `platform/ke-kintone-mcp/.env` theo khối `KE_ENV_<TÊN>_*` (ví dụ `TEST`, `PROD`). Mỗi profile cần `_BASE_URL`, `_ROLE` (`test` hoặc `production`) và một cách xác thực (`_USERNAME` + `_PASSWORD` hoặc `_API_TOKEN`). Production nên có `_APPS` (ví dụ `120:deploy`, mức `none < read < edit < deploy < delete`). Mẫu: `platform/ke-kintone-mcp/.env.example`. Không dán secret vào chat.
+2. `node scripts/env-sync.mjs` rồi khởi động lại phiên Claude Code một lần; duyệt server `kintone-<tên>`.
+3. `node scripts/ke-readiness.mjs` phải báo READY (thiếu `@kintone/mcp-server` 1.12.0 thì BLOCKED: chạy lại upgrade không kèm `--skip-deps`).
+
+Kiểu `.env` cũ một môi trường (`KINTONE_*`) vẫn chạy như trước nhưng không có guard; việc có production nên chuyển sang profile.
+
+**Khi làm việc:** nêu rõ môi trường trong yêu cầu; chưa rõ thì agent hỏi lại. Đọc/ghi trên profile test chỉ bị kiểm mức quyền. Ghi trên production cần anh/chị duyệt trong chat (nêu rõ "production"), sau đó agent tạo MỘT phiếu cho cả thay đổi:
+
+```powershell
+npm --prefix platform/ke-kintone-mcp run authorize:write -- --profile PROD --project <slug> --app 120,121 --tools update-form-fields,update-form-layout,deploy-app --approval-reference "<ngày + trích dẫn ngắn>"
+```
+
+Phiếu hiệu lực mặc định 8 giờ (tối đa 24), gắn với profile, tenant, project, App và tool; gọi ngoài phiếu bị chặn. Trên production, lệnh này tự chụp snapshot các App trước khi sửa. Sửa/xóa record (`update-records`, `update-statuses`, `delete-records`) cần backup: thêm `--records-query '<query>'` khi tạo phiếu. Xóa Space production luôn bị chặn.
+
+**Dữ liệu nằm ở đâu (đều trong `projects/<slug>/private/`, không commit):**
+
+| Thư mục | Nội dung |
+| --- | --- |
+| `authorization/` | phiếu duyệt |
+| `snapshots/<PROFILE>/<app>/<thời gian>-rev<N>/` | snapshot cài đặt App + `manifest.json` (sha256) |
+| `audit/YYYY-MM-DD.jsonl` | audit log nối hash (không ghi giá trị dữ liệu, password, token) |
+
+**So sánh và hoàn tác bản preview (chưa deploy):**
+
+```powershell
+npm --prefix platform/ke-kintone-mcp run app:diff -- --from <snapshotDir> --to preview --profile PROD
+npm --prefix platform/ke-kintone-mcp run authorize:write -- --operation app.revert --environment production --profile PROD --project <slug> --app 120 --approval-reference "<ngày + trích dẫn ngắn>"
+npm --prefix platform/ke-kintone-mcp run app:deploy -- --project <slug> --environment production --profile PROD --authorization <tên file phiếu> --app 120 --revert
+```
+
+Revert chỉ bỏ thay đổi preview, không deploy. Kiểm tra audit: `node scripts/audit-verify.mjs` (mã thoát 1 và chỉ ra dòng bị hỏng).
+
+**Giới hạn rc.1:** chưa restore cài đặt live từ snapshot, chưa migrate dev sang prod; nội dung file JS/CSS chưa được snapshot (plug-in chỉ chụp được phần API cho phép); đăng nhập bằng password không dùng được khi bật 2FA; cắt bớt đuôi audit log chưa được phát hiện; thao tác click/gõ trong trình duyệt không kiểm được theo từng App. Nếu hook chặn, đọc lý do một dòng và làm theo lệnh nó nêu, không đi đường khác (REST, trình duyệt, shell) để né.
+
 ## Browser evidence
 
 Playwright là kênh browser khi task cần kiểm tra giao diện hoặc luồng nghiệp vụ.

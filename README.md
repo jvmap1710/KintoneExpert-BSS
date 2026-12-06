@@ -1,9 +1,9 @@
 # KE — Kintone Expert Kit
 
-> **Beta `1.0.24-beta.2` — chỉ dùng có giám sát; chưa sẵn sàng cho production.**
-> Chỉ dùng trong môi trường dev/test được phép, với dữ liệu synthetic và người vận
-> hành theo dõi. Không dùng cho production app hoặc dữ liệu production. Các ví dụ
-> cài đặt bên dưới pin đúng beta tag này.
+> **Release candidate `1.1.0-rc.1`: production được hỗ trợ trên Claude Code với guard;
+> Codex chưa hỗ trợ profile production (dùng cho test).**
+> Các ví dụ cài đặt bên dưới pin đúng tag này. Production chỉ qua profile `.env`
+> và guard (xem mục "Dùng cho production (Claude Code)").
 
 KE là bộ Kit giúp Codex hoặc Claude Code làm việc như một nhóm chuyên gia triển khai Kintone:
 
@@ -30,14 +30,14 @@ Yêu cầu:
 Mở terminal tại thư mục muốn cài KE và chạy:
 
 ```powershell
-npx github:jvmap1710/KintoneExpert-BSS#v1.0.24-beta.2 install
+npx github:jvmap1710/KintoneExpert-BSS#v1.1.0-rc.1 install
 ```
 
 Nâng một Kit đã cài mà vẫn giữ cấu hình và project:
 
 ```powershell
-npx github:jvmap1710/KintoneExpert-BSS#v1.0.24-beta.2 upgrade --dry-run
-npx github:jvmap1710/KintoneExpert-BSS#v1.0.24-beta.2 upgrade
+npx github:jvmap1710/KintoneExpert-BSS#v1.1.0-rc.1 upgrade --dry-run
+npx github:jvmap1710/KintoneExpert-BSS#v1.1.0-rc.1 upgrade
 ```
 
 Upgrade kiểm tra file KE đã bị sửa, backup dưới `.codex/ke-backups/`, migrate
@@ -63,14 +63,14 @@ Không chạy lại `install` để nâng phiên bản. Tại đúng thư mục 
 chạy dry-run trước:
 
 ```powershell
-npx github:jvmap1710/KintoneExpert-BSS#v1.0.24-beta.2 upgrade --dry-run
+npx github:jvmap1710/KintoneExpert-BSS#v1.1.0-rc.1 upgrade --dry-run
 ```
 
 Đọc các mục `conflicts`, `fromVersion`, `toVersion` và `backupRoot`. Nếu không
 có conflict ngoài dự kiến, chạy:
 
 ```powershell
-npx github:jvmap1710/KintoneExpert-BSS#v1.0.24-beta.2 upgrade
+npx github:jvmap1710/KintoneExpert-BSS#v1.1.0-rc.1 upgrade
 ```
 
 Upgrade xử lý cấu hình hiện có như sau:
@@ -137,7 +137,7 @@ tất cả plug-in khi cài Kit hay tạo Space.
 
 Từ `1.0.24-beta.1`, một thư mục cài KE dùng được cho cả Codex và Claude Code;
 hai bên dùng chung `skills/`, `projects/`, `.env` và trạng thái `.codex/ke-*`.
-Installer ghi thêm `.mcp.json` (3 MCP server: kintone, playwright,
+Installer ghi thêm `.mcp.json` (MCP server kintone hoặc `kintone-<tên>` theo profile, playwright,
 chrome-devtools), `CLAUDE.md` (import `AGENTS.md`) và `.claude/skills/` (adapter
 gọi đúng skill trong `skills/`). Nội dung riêng của bạn trong `.mcp.json` và
 `CLAUDE.md` được giữ nguyên khi upgrade.
@@ -149,6 +149,43 @@ gọi đúng skill trong `skills/`). Nội dung riêng của bạn trong `.mcp.j
 Quyền tool của Claude Code chỉ là lớp bảo vệ của host; mọi ghi, deploy, xóa và
 test data vẫn cần chấp thuận theo đúng phạm vi như khi dùng Codex. Bảng đối
 chiếu chi tiết: `skills/ke-router/references/host-compatibility.md`.
+
+## Dùng cho production (Claude Code)
+
+Ít cấu hình: một file `.env`, một lệnh đồng bộ, khởi động lại một lần.
+
+1. Điền `platform/ke-kintone-mcp/.env` theo khối profile (mẫu đầy đủ: [.env.example](platform/ke-kintone-mcp/.env.example)):
+
+   ```text
+   KE_ENV_TEST_BASE_URL=https://your-test-subdomain.cybozu.com
+   KE_ENV_TEST_USERNAME=...
+   KE_ENV_TEST_PASSWORD=...
+   KE_ENV_TEST_ROLE=test
+
+   KE_ENV_PROD_BASE_URL=https://your-prod-subdomain.cybozu.com
+   KE_ENV_PROD_USERNAME=...
+   KE_ENV_PROD_PASSWORD=...
+   KE_ENV_PROD_ROLE=production
+   KE_ENV_PROD_APPS=120:deploy
+   ```
+
+2. Chạy `node scripts/env-sync.mjs` (đăng ký mỗi profile một MCP server `kintone-<tên>`).
+3. Khởi động lại phiên Claude Code một lần, duyệt các server `kintone-<tên>`.
+4. Chạy `node scripts/ke-readiness.mjs`.
+
+Guard (hook của Claude Code) làm gì:
+
+- Chặn ghi production khi không có phiếu duyệt (một phiếu cho cả thay đổi, gắn App và tool).
+- Phiếu tự chụp snapshot các App trước khi sửa.
+- Sửa/xóa record cần backup record trước.
+- Ghi audit log nối hash; kiểm tra bằng `node scripts/audit-verify.mjs`.
+- Hủy được thay đổi preview chưa deploy (revert).
+
+Giới hạn của rc.1: chưa có restore từ snapshot và migrate dev sang prod (dự kiến v1.1.0);
+nội dung file JS/CSS chưa được snapshot; đăng nhập bằng password không dùng được khi bật 2FA
+(dùng tài khoản tích hợp không 2FA hoặc API token). Hook chỉ chặn tool MCP và trình duyệt,
+không chặn lệnh shell tự viết: tài khoản production nên có quyền tối thiểu. Nâng cấp: chạy `upgrade` không kèm `--skip-deps`.
+Chi tiết: [USER-GUIDE](docs/USER-GUIDE.md) và [release notes](docs/RELEASE-1.1.0-rc.1.md).
 
 ## Dùng với Codex
 
