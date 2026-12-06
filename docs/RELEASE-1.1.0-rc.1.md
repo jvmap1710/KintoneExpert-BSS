@@ -29,7 +29,7 @@ hỗ trợ profile production (chỉ dùng cho test).
 
 - Offline: `npm test`, `node scripts/validate-kit.mjs`,
   `node scripts/sync-claude-skills.mjs --check` pass.
-- Drill live trên demo-vietnam (2026-12-05): 11/11 ca guard đúng; checkpoint,
+- Drill live trên tenant test (2026-12-05): 11/11 ca guard đúng; checkpoint,
   đổi preview, diff, revert chạy đúng; audit chain nguyên vẹn.
 - Phiên Claude Code thật (2026-12-06): `get-app` được phép, `delete-records` bị
   guard KE từ chối, audit ghi nhận đủ.
