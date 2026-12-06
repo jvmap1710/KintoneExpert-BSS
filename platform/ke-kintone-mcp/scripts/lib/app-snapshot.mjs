@@ -30,8 +30,13 @@ const AREAS = [
   ["actions", "actions.json", "/app/actions.json", "app"],
 ];
 export const SNAPSHOT_AREAS = Object.freeze(AREAS.map(([area, file]) => ({ area, file })));
-// Not downloaded: customization JS/CSS file bodies (binary endpoint). Listed so nobody calls the snapshot complete.
-const SKIPPED = ["customization-file-bodies"];
+/** Route (after /k/v1, no query) and whether it takes lang=default, for one snapshot file name. Used by the restore engine. */
+export function areaRoute(file) {
+  const entry = AREAS.find((item) => item[1] === file);
+  return entry ? { area: entry[0], route: entry[2], lang: Boolean(entry[4]?.lang), liveOnly: Boolean(entry[4]?.liveOnly) } : null;
+}
+export const CUSTOMIZATION_FILES_INDEX = "customization-files.json";
+const FILE_PATH = /^files\/[a-f0-9]{64}\.(?:js|css)$/u;
 
 async function pool(items, limit, worker) {
   const out = new Array(items.length);
@@ -70,6 +75,40 @@ export async function readAppAreas({ client, app, preview = false }) {
   return { data, unreadable, areaCount: list.length };
 }
 
+/** FILE entries of customization.json (desktop/mobile x js/css), de-duplicated by fileKey. -> [{fileKey, name, contentType, size, ext}] */
+export function customizationFileEntries(customization) {
+  const seen = new Map();
+  for (const target of ["desktop", "mobile"]) {
+    for (const ext of ["js", "css"]) {
+      for (const entry of customization?.[target]?.[ext] ?? []) {
+        const file = entry?.type === "FILE" ? entry.file : null;
+        if (!file?.fileKey || seen.has(file.fileKey)) continue;
+        seen.set(file.fileKey, { fileKey: file.fileKey, name: file.name ?? "", contentType: file.contentType ?? "", size: file.size ?? null, ext });
+      }
+    }
+  }
+  return [...seen.values()];
+}
+
+/** Download every customization FILE body (GET file.json, <= 4 parallel). A failed download is listed, never thrown. */
+export async function downloadCustomizationFiles({ client, customization }) {
+  const entries = customizationFileEntries(customization);
+  const results = await pool(entries, SNAPSHOT_CONCURRENCY, async (entry) => {
+    try {
+      const bytes = await client.request(`/k/v1/file.json?fileKey=${encodeURIComponent(entry.fileKey)}`, { binary: true });
+      return { entry, bytes };
+    } catch (error) {
+      const status = typeof error?.status === "number" ? error.status : null;
+      if (status === null && !/^E/u.test(String(error?.code ?? ""))) throw error;
+      return { entry, unreadable: { area: `customization-file:${entry.name || entry.fileKey}`, status: status ?? String(error.code) } };
+    }
+  });
+  return {
+    bodies: results.filter((item) => item.bytes).map(({ entry, bytes }) => ({ ...entry, bytes, sha256: sha(bytes) })),
+    unreadable: results.filter((item) => item.unreadable).map((item) => item.unreadable),
+  };
+}
+
 const pad = (n) => String(n).padStart(2, "0");
 export function timestampForDir(now = new Date()) {
   const d = new Date(now);
@@ -105,15 +144,31 @@ export async function takeSnapshot({ client, app, preview = false, profile = nul
     await writeFile(path.join(dir, file), text, "utf8");
     files[file] = sha(text);
   }
+  // Customization JS/CSS bodies: files/<sha256>.<ext> + customization-files.json index (all hashed in the manifest).
+  const downloaded = await downloadCustomizationFiles({ client, customization: read.data["customization.json"] });
+  const unreadable = [...read.unreadable, ...downloaded.unreadable];
+  if (downloaded.bodies.length) {
+    await mkdir(path.join(dir, "files"), { recursive: true });
+    const index = [];
+    for (const body of downloaded.bodies) {
+      const relative = `files/${body.sha256}.${body.ext}`;
+      await writeFile(path.join(dir, relative), body.bytes);
+      files[relative] = body.sha256;
+      index.push({ fileKey: body.fileKey, name: body.name, contentType: body.contentType, size: body.size ?? body.bytes.length, sha256: body.sha256, path: relative });
+    }
+    const indexText = `${JSON.stringify(index, null, 2)}\n`;
+    await writeFile(path.join(dir, CUSTOMIZATION_FILES_INDEX), indexText, "utf8");
+    files[CUSTOMIZATION_FILES_INDEX] = sha(indexText);
+  }
   const manifest = {
     app: String(app), profile, role, origin, revision, source: preview ? "preview" : "live",
-    takenAt: new Date(now).toISOString(), files, unreadable: read.unreadable, skipped: SKIPPED,
+    takenAt: new Date(now).toISOString(), files, unreadable, skipped: [],
   };
   const manifestText = `${JSON.stringify(manifest, null, 2)}\n`;
   await writeFile(path.join(dir, "manifest.json"), manifestText, "utf8");
   return {
     app: String(app), dir, revision, manifestSha256: sha(manifestText),
-    ok: Object.keys(files).length, total: read.areaCount, unreadable: read.unreadable,
+    ok: Object.keys(read.data).length, total: read.areaCount, unreadable,
   };
 }
 
@@ -129,13 +184,25 @@ export async function loadSnapshot(dir) {
   try { manifestText = await readFile(path.join(dir, "manifest.json"), "utf8"); } catch { throw new Error(`${path.basename(dir)}: no manifest.json (not a snapshot directory).`); }
   const manifest = JSON.parse(manifestText);
   const data = {};
+  const bodies = new Map();
   for (const [file, expected] of Object.entries(manifest.files ?? {})) {
-    let text;
-    try { text = await readFile(path.join(dir, path.basename(file)), "utf8"); } catch { throw new Error(`Snapshot file ${file} is missing.`); }
-    if (sha(text) !== expected) throw new Error(`Snapshot file ${file} does not match its manifest hash (changed after the snapshot).`);
-    data[file] = JSON.parse(text);
+    const isBody = file.includes("/");
+    if (isBody && !FILE_PATH.test(file)) throw new Error(`Snapshot file ${file} has an unexpected path.`);
+    let content;
+    try { content = await readFile(path.join(dir, ...(isBody ? file.split("/") : [path.basename(file)])), isBody ? undefined : "utf8"); } catch { throw new Error(`Snapshot file ${file} is missing.`); }
+    if (sha(content) !== expected) throw new Error(`Snapshot file ${file} does not match its manifest hash (changed after the snapshot).`);
+    if (isBody) bodies.set(file, content);
+    else data[file] = JSON.parse(content);
   }
-  return { manifest, data, manifestSha256: sha(manifestText) };
+  // The index is not an App area: keep it out of `data` (diff/restore compare areas only) and attach the bodies.
+  const index = data[CUSTOMIZATION_FILES_INDEX] ?? [];
+  delete data[CUSTOMIZATION_FILES_INDEX];
+  const customizationFiles = index.map((item) => {
+    const bytes = bodies.get(item.path);
+    if (!bytes) throw new Error(`Snapshot file ${item.path} is listed in the index but missing from the manifest.`);
+    return { ...item, bytes };
+  });
+  return { manifest, data, customizationFiles, manifestSha256: sha(manifestText) };
 }
 
 const KEYED = { "form-fields.json": "properties", "views.json": "views", "reports.json": "reports" };

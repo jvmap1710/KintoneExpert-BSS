@@ -17,6 +17,7 @@
     "app:deploy": "node scripts/deploy-app.mjs",
     "app:snapshot": "node scripts/app-snapshot.mjs",
     "app:diff": "node scripts/app-diff.mjs",
+    "app:restore": "node scripts/app-restore.mjs",
     "records:backup": "node scripts/records-backup.mjs",
     "plugins:install": "node scripts/install-plugin.mjs",
     "plugins:installed": "node scripts/read-app-settings.mjs installed-plugins",
@@ -26,7 +27,7 @@
     "field-acl:stage": "node scripts/stage-acl.mjs field",
     "record-acl:stage": "node scripts/stage-acl.mjs record",
     "authorize:write": "node scripts/create-write-authorization.mjs",
-    "test:runtime": "node scripts/test-env-profiles.mjs && node scripts/test-runtime-helpers.mjs && node scripts/test-snapshot.mjs && node ../../scripts/test-runtime-hardening.mjs",
+    "test:runtime": "node scripts/test-env-profiles.mjs && node scripts/test-runtime-helpers.mjs && node scripts/test-snapshot.mjs && node scripts/test-restore.mjs && node ../../scripts/test-runtime-hardening.mjs",
     "test:connection": "node scripts/test-connection.mjs",
     "access:probe": "node scripts/probe-app-access.mjs",
     "mcp:kintone": "node scripts/start-mcp.mjs"

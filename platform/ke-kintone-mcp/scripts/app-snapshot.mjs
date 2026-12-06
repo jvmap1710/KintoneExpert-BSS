@@ -23,7 +23,7 @@ async function main() {
     if (result.unreadable.length) incomplete = true;
     console.log(snapshotLine(result, repoRoot));
   }
-  if (incomplete) console.log("WARNING: snapshot is INCOMPLETE for the areas listed as unreadable (and customization file bodies are never downloaded).");
+  if (incomplete) console.log("WARNING: snapshot is INCOMPLETE for the areas listed as unreadable (customization file bodies that failed to download appear as customization-file:*).");
 }
 
 main().catch((error) => reportCliError(error));

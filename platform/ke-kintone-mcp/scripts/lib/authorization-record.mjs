@@ -49,6 +49,7 @@ export function buildAuthorizationRecord({
   recordsBackup,
   aclConfig,
   broadenedEveryone = [],
+  restore,
 }) {
   if (!Number.isFinite(validityHours) || validityHours <= 0 || validityHours > MAX_VALIDITY_HOURS) {
     throw new Error(`Validity must be greater than 0 and at most ${MAX_VALIDITY_HOURS} hours.`);
@@ -113,6 +114,12 @@ export function buildAuthorizationRecord({
       throw new Error(`${operation} needs one or more distinct positive App ids (--app 12 --app 13 or --app 12,13).`);
     }
     limits = { apps: apps.sort((a, b) => Number(a) - Number(b)) };
+  } else if (operation === "app.restore") {
+    // Single App; binds the exact snapshot (manifest hash) and whether fields may be deleted.
+    if (!/^[1-9]\d*$/u.test(String(appId ?? ""))) throw new Error("app.restore needs --app (one App id).");
+    if (guestSpaceId !== null) throw new Error("app.restore does not support guest spaces.");
+    if (!/^[a-f0-9]{64}$/u.test(restore?.snapshotManifestSha256 ?? "")) throw new Error("app.restore needs the snapshot manifest sha256.");
+    limits = { snapshotManifestSha256: restore.snapshotManifestSha256, allowFieldDelete: restore.allowFieldDelete === true };
   } else if (operation === MCP_CHANGE_OPERATION) {
     // One production change ticket: many Apps x many MCP write tools (the hook enforces it).
     if (appId !== null && appId !== undefined) throw new Error("mcp.change binds Apps through the --app list, not a single App ID.");
@@ -145,7 +152,7 @@ export function buildAuthorizationRecord({
     limits = buildAclLimits(aclKindForOperation(operation), structuredClone(aclConfig), { broadenedEveryone });
   } else {
     throw new Error(
-      "--operation must be mcp.change, app.revert, process-management.stage, app-customization.stage, views.stage, reports.stage, app-plugins.stage, plugin.install, app.deploy, app-acl.stage, field-acl.stage or record-acl.stage.",
+      "--operation must be mcp.change, app.revert, app.restore, process-management.stage, app-customization.stage, views.stage, reports.stage, app-plugins.stage, plugin.install, app.deploy, app-acl.stage, field-acl.stage or record-acl.stage.",
     );
   }
   const issuedAt = new Date(now - 1000);

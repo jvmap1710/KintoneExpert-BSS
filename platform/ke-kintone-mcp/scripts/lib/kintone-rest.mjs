@@ -446,6 +446,10 @@ function validateLimits(authorization, expectedOperation) {
     ) {
       throw new Error("Plug-in install authorization limits must bind fileName (.zip), configSha256 and maxFileBytes.");
     }
+  } else if (expectedOperation === "app.restore") {
+    if (!/^[a-f0-9]{64}$/u.test(limits.snapshotManifestSha256 ?? "") || typeof limits.allowFieldDelete !== "boolean") {
+      throw new Error("Restore authorization limits must bind snapshotManifestSha256 and allowFieldDelete.");
+    }
   } else if (DEPLOY_LIKE.has(expectedOperation)) {
     if (
       !Array.isArray(limits.apps) ||
@@ -655,6 +659,11 @@ export async function loadMutationAuthorization({
     const access = decideRest({
       profile: accessProfile, operation, environment, app: appId, apps: DEPLOY_LIKE.has(operation) ? limits.apps : [],
     });
+    if (!access.allow) throw new Error(access.reason);
+  }
+  if (operation === "app.restore" && limits.allowFieldDelete && environment === "production") {
+    // Deleting fields is a delete-level action: the profile must hold `delete` on that App.
+    const access = decideRest({ profile: accessProfile, operation: "app.restore-delete", environment, app: appId });
     if (!access.allow) throw new Error(access.reason);
   }
   const context = Object.freeze({
@@ -1046,6 +1055,40 @@ async function authorizeMutation({ context, endpoint, method, body, actingUser }
     throw new Error("app.revert only allows POST deploy.json with {apps:[{app}], revert:true} for the bound Apps.");
   }
 
+  if (context.operation === "app.restore") {
+    // Stage a snapshot to PREVIEW of the bound App only: never deploy.json, never another App.
+    const restorable = new Set([
+      "app/form/fields", "app/form/layout", "app/settings", "app/views", "app/reports", "app/status", "app/acl", "field/acl",
+      "record/acl", "app/customize", "app/notifications/general", "app/notifications/perRecord", "app/notifications/reminder", "app/actions",
+    ]);
+    if (method === "POST" && endpoint.pathname === `${apiRoot}/file.json`) {
+      if (!(body instanceof FormData) || !body.get("file")) throw new Error("Authorized restore upload must use the multipart file endpoint.");
+      return { state, upload: true };
+    }
+    const prefix = `${apiRoot}/preview/`;
+    const segment = endpoint.pathname.startsWith(prefix) && endpoint.pathname.endsWith(".json") ? endpoint.pathname.slice(prefix.length, -5) : null;
+    if (segment && restorable.has(segment) && body && typeof body === "object" && !Array.isArray(body) && String(body.app) === context.app) {
+      const fields = segment === "app/form/fields";
+      if (fields ? ["POST", "PUT", "DELETE"].includes(method) : method === "PUT") {
+        if (method === "DELETE") {
+          if (context.limits.allowFieldDelete !== true) throw new Error("Field deletion is not allowed by the restore authorization (allowFieldDelete is false).");
+          if (Object.keys(body).sort().join() !== "app,fields") throw new Error("Field deletion must send exactly app and fields.");
+        }
+        if (segment === "app/customize") {
+          for (const area of [body.desktop, body.mobile]) {
+            for (const entry of [...(area?.js ?? []), ...(area?.css ?? [])]) {
+              if (entry?.type === "FILE" && !state.uploadedFileKeys.has(entry.file?.fileKey)) {
+                throw new Error("Restore customization may only reference files uploaded in this run.");
+              }
+            }
+          }
+        }
+        return { state, upload: false };
+      }
+    }
+    throw new Error("app.restore only stages App settings of the bound App to preview; deploy is a separate ticket.");
+  }
+
   if (context.operation === "app-customization.stage") {
     const limits = context.limits;
     if (method === "POST" && endpoint.pathname === `${apiRoot}/file.json`) {
@@ -1218,7 +1261,7 @@ export function createKintoneRestClient({
     },
   };
 
-  async function doRequest(pathInput, { method = "GET", body, headers = {} } = {}) {
+  async function doRequest(pathInput, { method = "GET", body, headers = {}, binary = false } = {}) {
       const normalizedMethod = String(method).toUpperCase();
       const endpoint = resolveEndpoint(pathInput, baseUrl);
       const endpointPath = safeEndpointPath(endpoint);
@@ -1235,6 +1278,7 @@ export function createKintoneRestClient({
           ...(body === undefined || body instanceof FormData ? {} : { input: body }),
         }, { root: state.root, project: mutationContext.project });
       };
+      if (binary && !readOnly) throw new Error("binary responses are only supported for GET requests.");
       let mutation = null;
       if (!readOnly) {
         try {
@@ -1356,12 +1400,14 @@ export function createKintoneRestClient({
               );
             }
           }
-          const data = await parseResponse(
-            response,
-            normalizedMethod,
-            endpointPath,
-            readOnly,
-          );
+          const data = binary && response.ok
+            ? await response.arrayBuffer().then(
+                (buffer) => Buffer.from(buffer),
+                () => {
+                  throw new KintoneTransportError(normalizedMethod, endpointPath, `Kintone REST ${normalizedMethod} ${endpointPath} response body could not be read.`, "ENETWORK", false);
+                },
+              )
+            : await parseResponse(response, normalizedMethod, endpointPath, readOnly);
           if (
             mutation?.upload &&
             typeof data.fileKey === "string" &&

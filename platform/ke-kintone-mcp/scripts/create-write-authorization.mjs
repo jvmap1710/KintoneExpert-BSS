@@ -16,7 +16,7 @@ import { checkBaselineBeforeAuthorization } from "./lib/authorization-preflight.
 import { argumentList, assertAuthorizationFileName, assertKnownFlags } from "./lib/cli-args.mjs";
 import { MCP_CHANGE_OPERATION, TICKET_DEFAULT_HOURS, expandTicketTools, recordsBackupProblem } from "./lib/access-policy.mjs";
 import { appendAudit } from "../../../scripts/lib/audit-log.mjs";
-import { checkpointForTicket, snapshotLine } from "./lib/app-snapshot.mjs";
+import { checkpointForTicket, loadSnapshot, snapshotLine } from "./lib/app-snapshot.mjs";
 
 const DEPLOY_LIKE = ["app.deploy", "app.revert"];
 
@@ -32,9 +32,9 @@ async function main() {
     valued: [
       "operation", "project", "environment", "profile", "app", "tools", "guest-space", "approval-reference", "valid-hours", "target",
       "config", "file", "zip", "name", "removed-states", "removed-actions-json", "removed-views-json",
-      "removed-reports-json", "broaden-everyone-json", "records-query", "records-backup",
+      "removed-reports-json", "broaden-everyone-json", "records-query", "records-backup", "snapshot",
     ],
-    boolean: ["replace-existing"],
+    boolean: ["replace-existing", "allow-field-delete"],
   });
   if (argument("name") !== undefined) assertAuthorizationFileName(argument("name"));
   // `--tools` without `--operation` means one production change ticket (mcp.change).
@@ -153,6 +153,28 @@ async function main() {
       snapshots: checkpoint?.snapshots,
       recordsBackup,
     });
+  } else if (operation === "app.restore") {
+    // Binds the exact snapshot (manifest sha256). On production, first checkpoint the live App so the restore can be undone.
+    if (!argument("snapshot")) throw new Error("--snapshot <dir> is required for app.restore.");
+    const snapshot = await loadSnapshot(path.resolve(argument("snapshot"))); // throws when a file hash does not match
+    if (snapshot.manifest.source !== "migrate" && String(snapshot.manifest.app) !== String(appId)) {
+      throw new Error(`Snapshot is for App ${snapshot.manifest.app}, not --app ${appId}.`);
+    }
+    const selected = effective.profileState.profiles?.[effective.profileState.selected];
+    if (selected?.role === "production") {
+      const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+      await resolveProjectFile({ project, filePath: "PROJECT.md" });
+      const privateDir = path.join(repoRoot, "projects", project, "private");
+      checkpoint = await checkpointForTicket({
+        client: createKintoneRestClient({ env: effective.values }), apps: [appId],
+        snapshotRoot: path.join(privateDir, "snapshots", selected.name), backupRoot: path.join(privateDir, "backups", selected.name),
+        profile: selected.name, role: selected.role, origin: tenant.origin, relativeTo: repoRoot,
+      });
+      for (const result of checkpoint.results) console.error(`before-restore checkpoint: ${snapshotLine(result, repoRoot)}`);
+    }
+    record = buildAuthorizationRecord({
+      ...common, restore: { snapshotManifestSha256: snapshot.manifestSha256, allowFieldDelete: process.argv.includes("--allow-field-delete") },
+    });
   } else if (DEPLOY_LIKE.includes(operation)) {
     record = buildAuthorizationRecord({ ...common, deployApps });
   } else if (operation === "plugin.install") {
@@ -194,7 +216,7 @@ async function main() {
     }
   } else {
     throw new Error(
-      "--operation must be mcp.change (or give --tools), process-management.stage, app-customization.stage, views.stage, reports.stage, app-plugins.stage, plugin.install, app.deploy, app-acl.stage, field-acl.stage or record-acl.stage.",
+      "--operation must be mcp.change (or give --tools), app.restore, process-management.stage, app-customization.stage, views.stage, reports.stage, app-plugins.stage, plugin.install, app.deploy, app-acl.stage, field-acl.stage or record-acl.stage.",
     );
   }
 
@@ -219,7 +241,7 @@ async function main() {
   const stamp = new Date().toISOString().replace(/[-:]/gu, "").slice(0, operation === MCP_CHANGE_OPERATION ? 15 : 13).toLowerCase();
   const fileName =
     argument("name") ??
-    `approval-${stamp}-${DEPLOY_LIKE.includes(operation) ? `apps${deployApps.join("_")}`.slice(0, 40) : operation === MCP_CHANGE_OPERATION ? String(profile).toLowerCase() : tenantScope ? "tenant" : `app${appId}`}-${operation.split(".")[0]}.json`;
+    `approval-${stamp}-${DEPLOY_LIKE.includes(operation) ? `apps${deployApps.join("_")}`.slice(0, 40) : operation === MCP_CHANGE_OPERATION ? String(profile).toLowerCase() : tenantScope ? "tenant" : `app${appId}`}-${operation === "app.restore" ? "restore" : operation.split(".")[0]}.json`;
   const recordPath = path.join(directory, fileName);
   await writeFile(recordPath, `${JSON.stringify(record, null, 2)}\n`, {
     flag: "wx",
@@ -271,6 +293,8 @@ async function main() {
           ? `One ticket for this whole change: the MCP hook now allows these tools on these Apps until expiresAt. No --authorization flag is needed.`
           : tenantScope
           ? `Pass --authorization ${fileName} to ${DEPLOY_LIKE.includes(operation) ? "app:deploy (add --revert for app.revert)" : "plugins:install"}.`
+          : operation === "app.restore"
+          ? `Pass --authorization ${fileName} to app:restore (it stages to preview only; deploy needs a separate app.deploy ticket).`
           : `Pass --authorization ${fileName} to the stage command.`,
       },
       null,

@@ -72,7 +72,7 @@ const appRoutes = (overrides = {}) => ({
   assert.equal(manifest.source, "live");
   assert.equal(manifest.revision, "57");
   assert.deepEqual(manifest.unreadable, [{ area: "plugins", status: 403 }]);
-  assert.ok(manifest.skipped.includes("customization-file-bodies"), "never claim completeness");
+  assert.deepEqual(manifest.skipped, [], "file bodies are downloaded now; nothing is skipped");
   assert.equal(Object.keys(manifest.files).length, SNAPSHOT_AREAS.length - 1);
   for (const [file, hash] of Object.entries(manifest.files)) assert.equal(sha(await readFile(path.join(result.dir, file), "utf8")), hash, file);
   assert.equal(result.manifestSha256, sha(await readFile(path.join(result.dir, "manifest.json"), "utf8")));

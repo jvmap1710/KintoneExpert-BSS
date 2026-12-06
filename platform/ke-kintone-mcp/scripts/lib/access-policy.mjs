@@ -258,7 +258,8 @@ export function decide({ profile, session, tool, input, inventory = null, loadPr
 }
 
 // REST helpers share the level rules. The authorization record is the production ticket there.
-const REST_NEED = { "app.deploy": "deploy", "plugin.install": "deploy" };
+// app.restore stages to preview (edit); deleting fields during a restore is a separate delete-level check.
+const REST_NEED = { "app.deploy": "deploy", "plugin.install": "deploy", "app.restore-delete": "delete" };
 const roleOfEnvironment = (environment) => (environment === "production" ? "production" : "test");
 
 export function decideRest({ profile, operation, environment, app = null, apps = [] }) {

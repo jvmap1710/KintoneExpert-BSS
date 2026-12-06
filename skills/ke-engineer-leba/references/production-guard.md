@@ -60,7 +60,7 @@ Run every command below from the Kit root as `npm --prefix platform/ke-kintone-m
 
 - **Snapshot (automatic):** `authorize:write` on a production profile first runs `app:snapshot` for every `--app` and stores
   `snapshots: {app: {dir, manifestSha256, revision}}` in the ticket. Unreadable areas (e.g. plug-ins 403) are listed and the
-  ticket is still created: the snapshot is then INCOMPLETE; customization file bodies are never downloaded; plug-in settings are UI-only.
+  ticket is still created: the snapshot is then INCOMPLETE; customization JS/CSS bodies are saved under files/ (a failed download is listed as unreadable); plug-in settings are UI-only.
   Manual: `npm --prefix platform/ke-kintone-mcp run app:snapshot -- --project S --profile P --app 120 [--preview]`.
   Files: `projects/S/private/snapshots/<PROFILE>/<app>/<ts>-rev<N>/` + `manifest.json` (sha256 per file). GET only, <= 4 parallel.
 - **Diff:** `app:diff -- --from <snapshotDir> --to live|preview|<snapshotDir> --profile P` prints counts (and the changed keys per area), writes `diff.json`.
@@ -73,7 +73,15 @@ Run every command below from the Kit root as `npm --prefix platform/ke-kintone-m
   `authorize:write -- --operation app.revert --environment production --profile P --project S --app 120 --approval-reference "<date + short user quote>"`
   (prints the ticket file name), then
   `app:deploy -- --project S --environment production --profile P --authorization <file name> --app 120 --revert`.
-  It only discards preview changes; it cannot deploy. Restore of live settings from a snapshot is not in rc.1.
+  It only discards preview changes; it cannot deploy.
+- **Restore a snapshot to preview (never deploys).** Every command uses the `npm --prefix platform/ke-kintone-mcp run` prefix:
+  1. Dry run (no ticket, no writes): `app:restore -- --project S --environment production --profile P --snapshot <dir> --app 120 --dry-run`.
+     It lists steps, data-loss warnings (extra fields are kept), blocked type changes and manual items (plug-ins, FILE icon). Refuses when preview has unreleased changes: revert or deploy first.
+  2. Ticket: `authorize:write -- --operation app.restore --environment production --profile P --project S --app 120 --snapshot <dir> --approval-reference "<date + short user quote>"`
+     (add `--allow-field-delete` only if the user approved deleting fields; production then also needs `delete` on that App). It binds the snapshot manifest hash and first takes a before-restore checkpoint.
+  3. Restore: same flags as the dry run plus `--authorization <file>`. Each area is read back; the first error or mismatch stops it and lists the steps done. Writes are never retried.
+  4. Release: `authorize:write -- --operation app.deploy ... --app 120`, then `app:deploy -- ... --authorization <file> --app 120`, then `app:diff -- --from <snapshotDir> --to live --profile P`.
+  Restore never restores plug-ins, a FILE icon, record data or deleted-field data; do those by hand. Snapshot and target profile/origin must match (migrate snapshots excepted).
 
 ## Audit
 
