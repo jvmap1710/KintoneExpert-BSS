@@ -243,8 +243,8 @@ export async function loadSnapshot(dir) {
 }
 
 const KEYED = { "form-fields.json": "properties", "views.json": "views", "reports.json": "reports" };
-// fileKey of uploaded customization files differs between live and preview reads; it is not a real change.
-const dropFileKeys = (value) => {
+// fileKey of uploaded files (customization and FILE icons) differs between live and preview reads; it is not a real change.
+export const dropFileKeys = (value) => {
   if (Array.isArray(value)) return value.map(dropFileKeys);
   if (value === null || typeof value !== "object") return value;
   return Object.fromEntries(Object.entries(value).filter(([key]) => key !== "fileKey").map(([key, item]) => [key, dropFileKeys(item)]));
@@ -272,7 +272,7 @@ const strip = (value, file) => {
   }
   // Every deploy stamps modifiedAt/modifier on app.json: not a setting change.
   if (file === "app.json") { const { modifiedAt: _at, modifier: _by, ...app } = rest; return app; }
-  return file === "customization.json" ? dropFileKeys(rest) : rest;
+  return file === "customization.json" || file === "general-settings.json" ? dropFileKeys(rest) : rest;
 };
 const MAX_CHANGED_KEYS = 10;
 

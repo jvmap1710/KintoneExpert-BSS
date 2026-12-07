@@ -3,7 +3,7 @@
 // Kintone REST body shapes marked "unverified" in the report must be checked by the live drill.
 import { isDeepStrictEqual } from "node:util";
 import { toPutReport, toPutView } from "./app-settings-stage.mjs";
-import { areaRoute, customizationFileEntries, diffAreas, downloadCustomizationFiles, readAppAreas, sortLookupMappings } from "./app-snapshot.mjs";
+import { areaRoute, customizationFileEntries, diffAreas, downloadCustomizationFiles, dropFileKeys, readAppAreas, sortLookupMappings } from "./app-snapshot.mjs";
 
 // Built-in field types and codes: never added, changed or deleted by a restore.
 export const SYSTEM_FIELD_TYPES = Object.freeze([
@@ -101,7 +101,7 @@ export function planRestore({ snapshot, current, allowFieldDelete = false, curre
     let now = current[file];
     if (file === "general-settings.json" && desired?.icon?.type === "FILE") {
       // A FILE icon cannot be re-uploaded from the snapshot: leave the icon alone and say so.
-      if (!isDeepStrictEqual(desired.icon, now?.icon)) notes.push({ kind: "manual", area: file, message: "general settings icon is an uploaded file: set the icon manually." });
+      if (!isDeepStrictEqual(dropFileKeys(desired.icon), dropFileKeys(now?.icon))) notes.push({ kind: "manual", area: file, message: "general settings icon is an uploaded file: set the icon manually." });
       const { icon: _a, ...rest } = desired;
       const { icon: _b, ...currentRest } = now ?? {};
       desired = rest;

@@ -431,6 +431,20 @@ const richDesired = () => {
   assert.match(planLines(plan).join("\n"), /REMOVES: views not in the snapshot are removed: Extra\./u, "dry run names the view that will go");
   ok("app:diff ignores Kintone-assigned view/report ids and app.json timestamps");
 }
+// Live drill: Kintone returns a different fileKey for the same uploaded icon in live vs preview reads.
+{
+  const gs = (fileKey, name) => ({ "general-settings.json": { revision: "9", name: "N", icon: { type: "FILE", file: { fileKey, name, contentType: "image/png", size: "10" } } } });
+  assert.equal(diffAreas(gs("k1", "i.png"), gs("k2", "i.png")).areas["general-settings.json"].changed, false, "icon fileKey-only change is no difference");
+  const real = diffAreas(gs("k1", "i.png"), gs("k2", "other.png")).areas["general-settings.json"];
+  assert.equal(real.changed, true, "a different icon file name still shows");
+  assert.ok(real.changedKeys.includes("icon"));
+  const same = planRestore({ snapshot: snapshotOf(gs("k1", "i.png")), current: gs("k2", "i.png") });
+  assert.ok(!same.notes.some((note) => /set the icon manually/u.test(note.message)), "no manual icon note for a fileKey-only difference");
+  assert.ok(!same.steps.some((step) => step.area === "general-settings.json"));
+  const differ = planRestore({ snapshot: snapshotOf(gs("k1", "i.png")), current: gs("k2", "other.png") });
+  assert.ok(differ.notes.some((note) => note.kind === "manual" && /set the icon manually/u.test(note.message)), "different icon file still gets the manual note");
+  ok("FILE icon: fileKey is ignored by app:diff and planRestore, real icon changes still reported");
+}
 // userPath: relative paths work after npm --prefix moved the cwd (INIT_CWD = where npm was run).
 {
   const saved = process.env.INIT_CWD;
