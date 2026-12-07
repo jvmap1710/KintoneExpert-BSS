@@ -266,6 +266,10 @@ const strip = (value, file) => {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return value;
   const { revision: _revision, ...rest } = value;
   if (file === "form-fields.json" && rest.properties) return { ...rest, properties: sortLookupMappings(rest.properties) };
+  // View/report ids are assigned by Kintone per App and change on every PUT: entries are keyed by name, so ids are not a change.
+  if ((file === "views.json" || file === "reports.json") && rest[KEYED[file]]) {
+    return { ...rest, [KEYED[file]]: Object.fromEntries(Object.entries(rest[KEYED[file]]).map(([name, { id: _id, ...item }]) => [name, item])) };
+  }
   return file === "customization.json" ? dropFileKeys(rest) : rest;
 };
 const MAX_CHANGED_KEYS = 10;

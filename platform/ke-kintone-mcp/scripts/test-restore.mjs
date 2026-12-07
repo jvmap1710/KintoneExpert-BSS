@@ -419,6 +419,13 @@ const richDesired = () => {
   assert.equal(planRestore({ snapshot: snapshotOf(snapshotFields(staged)), current: snapshotFields(readBack) }).steps.length, 0, "no update step for reordered mappings");
   ok("lookup fieldMappings order is ignored by read-back, diff and plan");
 }
+// Live drill 2026-12-07: views/reports get new ids in the target App; only real setting changes count.
+{
+  const views = (id, filterCond) => ({ "views.json": { revision: "4", views: { All: { id, name: "All", index: "0", type: "LIST", fields: ["A"], filterCond } } } });
+  assert.equal(diffAreas(views("100", ""), views("900", "")).areas["views.json"].changed.length, 0, "id-only change is no difference");
+  assert.equal(diffAreas(views("100", ""), views("900", "A = \"x\"")).areas["views.json"].changed.length, 1, "a real view change still shows");
+  ok("app:diff ignores Kintone-assigned view/report ids");
+}
 // userPath: relative paths work after npm --prefix moved the cwd (INIT_CWD = where npm was run).
 {
   const saved = process.env.INIT_CWD;
