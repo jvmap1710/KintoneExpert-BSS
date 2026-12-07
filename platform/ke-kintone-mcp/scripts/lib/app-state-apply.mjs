@@ -111,6 +111,11 @@ export function planRestore({ snapshot, current, allowFieldDelete = false, curre
     // Same names and sizes are not proof: compare the file contents (sha256) when the snapshot holds the bodies.
     if (!changed && file === "customization.json" && currentFileSha && snapshot.customizationFiles?.length) changed = customizationContentDiffers({ desired, now, snapshot, currentFileSha });
     if (!changed) continue;
+    if (file === "views.json" || file === "reports.json") {
+      const kind = file === "views.json" ? "views" : "reports";
+      const dropped = Object.keys(now?.[kind] ?? {}).filter((name) => !(name in (desired?.[kind] ?? {})));
+      if (dropped.length) notes.push({ kind: "removes", area: file, message: `${kind} not in the snapshot are removed: ${dropped.join(", ")}.` });
+    }
     if (file === FIELDS) { steps.push(...planFields({ desired, current: now, allowFieldDelete, notes })); continue; }
     if (file === "customization.json") {
       const bodies = new Map(snapshot.customizationFiles?.map((item) => [item.fileKey, item]) ?? []);

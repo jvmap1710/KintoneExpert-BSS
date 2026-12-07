@@ -334,15 +334,18 @@ export async function resolveProjectFile({
   if (projectErrors.length) {
     throw new Error(`Project ${project} is not valid: ${projectErrors.join("; ")}`);
   }
+  // Relative paths: under projects/<slug>/ first; a Kit-root path (projects/<slug>/...) is accepted too.
+  const fromProject = path.resolve(canonicalProjectPath, filePath);
+  const fromRoot = path.resolve(canonicalRepositoryRoot, filePath);
   const candidatePath = path.isAbsolute(filePath)
     ? path.resolve(filePath)
-    : path.resolve(canonicalProjectPath, filePath);
+    : !(await lstat(fromProject).catch(() => null)) && pathIsWithin(canonicalProjectPath, fromRoot) ? fromRoot : fromProject;
   if (!pathIsWithin(canonicalProjectPath, candidatePath)) {
     throw new Error("Input/config files must be under the bound project's canonical workspace.");
   }
   const info = await lstat(candidatePath).catch(() => null);
   if (!info?.isFile() || info.isSymbolicLink()) {
-    throw new Error("Input/config file must be an existing regular, non-symlink file.");
+    throw new Error(`Input/config file must be an existing regular, non-symlink file (looked for ${path.relative(canonicalRepositoryRoot, candidatePath).split(path.sep).join("/")}; relative paths start at projects/${project}/ or the Kit root).`);
   }
   const canonicalFilePath = await realpath(candidatePath);
   if (

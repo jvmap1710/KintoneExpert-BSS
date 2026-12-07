@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { bootstrapState } from "../../../scripts/lib/project-state.mjs";
 import { buildAuthorizationRecord } from "./lib/authorization-record.mjs";
-import { applyRestore, matchesExpect, planRestore, restoreApp, RESTORE_ORDER } from "./lib/app-state-apply.mjs";
+import { applyRestore, matchesExpect, planLines, planRestore, restoreApp, RESTORE_ORDER } from "./lib/app-state-apply.mjs";
 import { SNAPSHOT_AREAS, areaRoute, diffAreas, loadSnapshot, takeSnapshot, userPath } from "./lib/app-snapshot.mjs";
 import { createKintoneRestClient, loadMutationAuthorization } from "./lib/kintone-rest.mjs";
 
@@ -427,6 +427,8 @@ const richDesired = () => {
   const app = (at) => ({ "app.json": { appId: "1", name: "N", modifiedAt: at, modifier: { code: "u" } } });
   assert.equal(diffAreas(app("2026-01-01"), app("2026-12-07")).areas["app.json"].changed, false, "deploy timestamp is no difference");
   assert.ok(!diffAreas({ "views.json": { views: {} } }, { ...app("x"), "views.json": { views: {} } }).skipped.includes("app.json"), "missing app.json is not reported");
+  const plan = planRestore({ snapshot: snapshotOf(views("100", "")), current: { "views.json": { revision: "5", views: { ...views("100", "")["views.json"].views, Extra: { id: "7", name: "Extra", index: "1", type: "LIST", fields: ["A"] } } } } });
+  assert.match(planLines(plan).join("\n"), /REMOVES: views not in the snapshot are removed: Extra\./u, "dry run names the view that will go");
   ok("app:diff ignores Kintone-assigned view/report ids and app.json timestamps");
 }
 // userPath: relative paths work after npm --prefix moved the cwd (INIT_CWD = where npm was run).

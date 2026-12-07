@@ -25,6 +25,7 @@ import {
   loadEffectiveConfig,
   loadMutationAuthorization,
   reportConfigConflicts,
+  resolveProjectFile,
   validateKintoneBaseUrl,
 } from "../platform/ke-kintone-mcp/scripts/lib/kintone-rest.mjs";
 import { buildAuthorizationRecord } from "../platform/ke-kintone-mcp/scripts/lib/authorization-record.mjs";
@@ -1449,6 +1450,14 @@ try {
       /outside the explicit app\/operation/u,
     );
     assert.equal(deployState.posts.length, 0);
+
+    // --config: relative to projects/<slug>/ or to the Kit root, never outside the project
+    await mkdir(path.join(testRoot, "projects", projectSlug, "private", "cfg"), { recursive: true });
+    await writeFile(path.join(testRoot, "projects", projectSlug, "private", "cfg", "views.json"), "{}");
+    const viaProject = await resolveProjectFile({ repositoryRoot: testRoot, project: projectSlug, filePath: "private/cfg/views.json" });
+    const viaRoot = await resolveProjectFile({ repositoryRoot: testRoot, project: projectSlug, filePath: `projects/${projectSlug}/private/cfg/views.json` });
+    assert.equal(viaRoot, viaProject);
+    await assert.rejects(resolveProjectFile({ repositoryRoot: testRoot, project: projectSlug, filePath: "private/cfg/nope.json" }), /looked for projects\/.*nope\.json/u);
 
     // authorization: missing file, expired, over 24h span, malformed limits, wrong operation
     await assert.rejects(
