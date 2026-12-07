@@ -116,7 +116,7 @@ await writeFile(mapFile, JSON.stringify(fullMap()));
   assert.match(md, /field Old .*DELETE/u);
   assert.match(md, /field Cust: type SINGLE_LINE_TEXT -> NUMBER/u);
   assert.match(md, /Mapping applied: apps \d+, users \d+/u);
-  assert.match(md, /form-fields: /u);
+  assert.match(md, /changes to apply vs latest PROD app 120[\s\S]*form-fields: \+5 \([^)]*\) -1 \(Old\)/u, "diff direction: production snapshot -> desired (Old is removed)");
   ok("desired dir loads with loadSnapshot (source migrate, from, hashes) and migrate-plan.md has diff + risks");
 }
 

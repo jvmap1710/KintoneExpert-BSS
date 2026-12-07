@@ -150,7 +150,7 @@ export async function runMigratePlan({ from, toProfile, toApp, mapFile, privateD
   let diffText;
   if (target) {
     const { "app.json": _live, ...targetData } = target.data;
-    diffText = diffSummary(diffAreas(desired, targetData), `vs latest ${toProfile} app ${toApp} snapshot (rev ${target.manifest.revision})`);
+    diffText = diffSummary(diffAreas(targetData, desired), `changes to apply vs latest ${toProfile} app ${toApp} snapshot (rev ${target.manifest.revision})`);
   } else {
     diffText = `no target snapshot under snapshots/${toProfile}/${toApp}/: run app:snapshot on the production App first (recommended before any restore).`;
   }

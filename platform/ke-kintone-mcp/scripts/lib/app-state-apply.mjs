@@ -61,7 +61,7 @@ function planFields({ desired, current, allowFieldDelete, notes }) {
     }
   }
   for (const code of Object.keys(add)) {
-    if (!(code in have)) notes.push({ kind: "info", area: FIELDS, message: `field ${code} is re-added; its old field data is not recoverable.` });
+    if (!(code in have)) notes.push({ kind: "info", area: FIELDS, message: `field ${code} is added: empty in existing records (data of an earlier field with this code is not recoverable).` });
   }
   const steps = [];
   const common = { area: FIELDS, route: "/app/form/fields.json" };
