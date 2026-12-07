@@ -270,6 +270,8 @@ const strip = (value, file) => {
   if ((file === "views.json" || file === "reports.json") && rest[KEYED[file]]) {
     return { ...rest, [KEYED[file]]: Object.fromEntries(Object.entries(rest[KEYED[file]]).map(([name, { id: _id, ...item }]) => [name, item])) };
   }
+  // Every deploy stamps modifiedAt/modifier on app.json: not a setting change.
+  if (file === "app.json") { const { modifiedAt: _at, modifier: _by, ...app } = rest; return app; }
   return file === "customization.json" ? dropFileKeys(rest) : rest;
 };
 const MAX_CHANGED_KEYS = 10;
@@ -285,7 +287,8 @@ export function diffAreas(from, to) {
   const areas = {};
   const skipped = [];
   for (const file of new Set([...Object.keys(from), ...Object.keys(to)])) {
-    if (!(file in from) || !(file in to)) { skipped.push(file); continue; }
+    // app.json is read from live only (no preview API, not in migrate dirs): nothing to report when one side lacks it.
+    if (!(file in from) || !(file in to)) { if (file !== "app.json") skipped.push(file); continue; }
     const a = strip(from[file], file);
     const b = strip(to[file], file);
     const key = KEYED[file];

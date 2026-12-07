@@ -424,7 +424,10 @@ const richDesired = () => {
   const views = (id, filterCond) => ({ "views.json": { revision: "4", views: { All: { id, name: "All", index: "0", type: "LIST", fields: ["A"], filterCond } } } });
   assert.equal(diffAreas(views("100", ""), views("900", "")).areas["views.json"].changed.length, 0, "id-only change is no difference");
   assert.equal(diffAreas(views("100", ""), views("900", "A = \"x\"")).areas["views.json"].changed.length, 1, "a real view change still shows");
-  ok("app:diff ignores Kintone-assigned view/report ids");
+  const app = (at) => ({ "app.json": { appId: "1", name: "N", modifiedAt: at, modifier: { code: "u" } } });
+  assert.equal(diffAreas(app("2026-01-01"), app("2026-12-07")).areas["app.json"].changed, false, "deploy timestamp is no difference");
+  assert.ok(!diffAreas({ "views.json": { views: {} } }, { ...app("x"), "views.json": { views: {} } }).skipped.includes("app.json"), "missing app.json is not reported");
+  ok("app:diff ignores Kintone-assigned view/report ids and app.json timestamps");
 }
 // userPath: relative paths work after npm --prefix moved the cwd (INIT_CWD = where npm was run).
 {
