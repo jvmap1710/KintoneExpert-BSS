@@ -1,6 +1,6 @@
 # KE — Kintone Expert Kit
 
-> **`1.1.0`: production được hỗ trợ trên Claude Code với guard;
+> **`1.1.1`: production được hỗ trợ trên Claude Code với guard;
 > Codex chưa hỗ trợ profile production (dùng cho test).**
 > Các ví dụ cài đặt bên dưới pin đúng tag này. Production chỉ qua profile `.env`
 > và guard (xem mục "Dùng cho production (Claude Code)").
@@ -30,14 +30,14 @@ Yêu cầu:
 Mở terminal tại thư mục muốn cài KE và chạy:
 
 ```powershell
-npx github:jvmap1710/KintoneExpert-BSS#v1.1.0 install
+npx github:jvmap1710/KintoneExpert-BSS#v1.1.1 install
 ```
 
 Nâng một Kit đã cài mà vẫn giữ cấu hình và project:
 
 ```powershell
-npx github:jvmap1710/KintoneExpert-BSS#v1.1.0 upgrade --dry-run
-npx github:jvmap1710/KintoneExpert-BSS#v1.1.0 upgrade
+npx github:jvmap1710/KintoneExpert-BSS#v1.1.1 upgrade --dry-run
+npx github:jvmap1710/KintoneExpert-BSS#v1.1.1 upgrade
 ```
 
 Upgrade kiểm tra file KE đã bị sửa, backup dưới `.codex/ke-backups/`, migrate
@@ -63,14 +63,14 @@ Không chạy lại `install` để nâng phiên bản. Tại đúng thư mục 
 chạy dry-run trước:
 
 ```powershell
-npx github:jvmap1710/KintoneExpert-BSS#v1.1.0 upgrade --dry-run
+npx github:jvmap1710/KintoneExpert-BSS#v1.1.1 upgrade --dry-run
 ```
 
 Đọc các mục `conflicts`, `fromVersion`, `toVersion` và `backupRoot`. Nếu không
 có conflict ngoài dự kiến, chạy:
 
 ```powershell
-npx github:jvmap1710/KintoneExpert-BSS#v1.1.0 upgrade
+npx github:jvmap1710/KintoneExpert-BSS#v1.1.1 upgrade
 ```
 
 Upgrade xử lý cấu hình hiện có như sau:
@@ -188,7 +188,7 @@ theo file mapping từ snapshot dev thành bản mong muốn cho prod (thiếu m
 Giới hạn: plug-in và icon dạng file phải làm tay; đăng nhập bằng password không dùng được khi bật 2FA
 (dùng tài khoản tích hợp không 2FA hoặc API token). Hook chỉ chặn tool MCP và trình duyệt,
 không chặn lệnh shell tự viết: tài khoản production nên có quyền tối thiểu. Nâng cấp: chạy `upgrade` không kèm `--skip-deps`.
-Chi tiết: [USER-GUIDE](docs/USER-GUIDE.md) và [release notes](docs/RELEASE-1.1.0.md).
+Chi tiết: [USER-GUIDE](docs/USER-GUIDE.md) và [release notes](docs/RELEASE-1.1.1.md).
 
 ## Dùng với Codex
 
