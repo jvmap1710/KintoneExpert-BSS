@@ -3,7 +3,7 @@
 // Kintone REST body shapes marked "unverified" in the report must be checked by the live drill.
 import { isDeepStrictEqual } from "node:util";
 import { toPutReport, toPutView } from "./app-settings-stage.mjs";
-import { areaRoute, customizationFileEntries, diffAreas, downloadCustomizationFiles, readAppAreas } from "./app-snapshot.mjs";
+import { areaRoute, customizationFileEntries, diffAreas, downloadCustomizationFiles, readAppAreas, sortLookupMappings } from "./app-snapshot.mjs";
 
 // Built-in field types and codes: never added, changed or deleted by a restore.
 export const SYSTEM_FIELD_TYPES = Object.freeze([
@@ -30,8 +30,8 @@ const BODY = {
 const isChanged = (item) => (Array.isArray(item?.added) ? item.added.length || item.removed.length || item.changed.length || item.otherChanged : item?.changed);
 
 function planFields({ desired, current, allowFieldDelete, notes }) {
-  const want = desired?.properties ?? {};
-  const have = current?.properties ?? {};
+  const want = sortLookupMappings(desired?.properties);
+  const have = sortLookupMappings(current?.properties);
   const remove = [];
   const add = {};
   const update = {};
@@ -146,9 +146,9 @@ function subset(expected, actual, ignore) {
 /** Does the freshly read preview area satisfy what the step staged? (lenient on server-filled defaults/ids/indexes) */
 export function matchesExpect(expect, actual) {
   if (expect.kind === "fields") {
-    const properties = actual?.properties ?? {};
+    const properties = sortLookupMappings(actual?.properties);
     return expect.absent.every((code) => !(code in properties)) &&
-      Object.entries(expect.present).every(([code, property]) => code in properties && subset(property, properties[code], []));
+      Object.entries(sortLookupMappings(expect.present)).every(([code, property]) => code in properties && subset(property, properties[code], []));
   }
   return subset(expect.value, actual, expect.ignore ?? []);
 }

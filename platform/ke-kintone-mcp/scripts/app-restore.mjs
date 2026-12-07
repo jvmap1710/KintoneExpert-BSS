@@ -1,8 +1,7 @@
 // app:restore - stage a snapshot back to an App's PREVIEW (never deploys). Needs an app.restore ticket unless --dry-run.
 // Next step after success: app:deploy with a separate app.deploy ticket, then app:diff --to live.
-import path from "node:path";
 import { assertKnownFlags } from "./lib/cli-args.mjs";
-import { loadSnapshot } from "./lib/app-snapshot.mjs";
+import { loadSnapshot, userPath } from "./lib/app-snapshot.mjs";
 import { planLines, restoreApp } from "./lib/app-state-apply.mjs";
 import {
   createKintoneRestClient, loadEffectiveConfig, loadMutationAuthorization, reportCliError, reportConfigConflicts, validateKintoneBaseUrl,
@@ -25,7 +24,7 @@ async function main() {
   if (!argument("snapshot")) throw new Error("--snapshot <dir> is required.");
   const dryRun = process.argv.includes("--dry-run");
   const allowFieldDelete = process.argv.includes("--allow-field-delete");
-  const snapshot = await loadSnapshot(path.resolve(argument("snapshot")));
+  const snapshot = await loadSnapshot(userPath(argument("snapshot")));
   const effective = await loadEffectiveConfig();
   reportConfigConflicts(effective);
   const env = effective.values;

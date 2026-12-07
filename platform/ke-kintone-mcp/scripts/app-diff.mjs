@@ -2,7 +2,7 @@
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { assertKnownFlags } from "./lib/cli-args.mjs";
-import { diffAreas, diffSummary, loadSnapshot, readDiffTarget } from "./lib/app-snapshot.mjs";
+import { diffAreas, diffSummary, loadSnapshot, readDiffTarget, userPath } from "./lib/app-snapshot.mjs";
 import { cliContext, flag, repoRoot } from "./lib/snapshot-cli.mjs";
 import { reportCliError } from "./lib/kintone-rest.mjs";
 
@@ -11,7 +11,7 @@ async function main() {
     valued: ["from", "to", "profile", "app"],
     usage: "Usage: app:diff --from <snapshotDir> --to live|preview|<snapshotDir> [--profile NAME]",
   });
-  const fromDir = path.resolve(flag("from") ?? "");
+  const fromDir = userPath(flag("from") ?? "");
   const target = flag("to");
   if (!flag("from") || !target) throw new Error("--from <snapshotDir> and --to live|preview|<snapshotDir> are required.");
   const from = await loadSnapshot(fromDir);
@@ -27,7 +27,7 @@ async function main() {
     toData = await readDiffTarget({ client: context.client, app: from.manifest.app, target });
     label = `app ${from.manifest.app} rev ${from.manifest.revision} -> ${target}`;
   } else {
-    const to = await loadSnapshot(path.resolve(target));
+    const to = await loadSnapshot(userPath(target));
     toData = to.data;
     label = `app ${from.manifest.app} rev ${from.manifest.revision} -> rev ${to.manifest.revision}`;
   }

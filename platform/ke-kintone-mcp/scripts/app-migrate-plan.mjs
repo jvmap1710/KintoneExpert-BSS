@@ -2,6 +2,7 @@
 import path from "node:path";
 import { assertKnownFlags } from "./lib/cli-args.mjs";
 import { privateDirOf, runMigratePlan } from "./lib/app-migrate.mjs";
+import { userPath } from "./lib/app-snapshot.mjs";
 import { flag, repoRoot } from "./lib/snapshot-cli.mjs";
 import { reportCliError, resolveProjectFile } from "./lib/kintone-rest.mjs";
 
@@ -16,9 +17,9 @@ async function main() {
     await resolveProjectFile({ project: flag("project"), filePath: "PROJECT.md" });
     privateDir = path.join(repoRoot, "projects", flag("project"), "private");
   } else {
-    privateDir = privateDirOf(flag("from"));
+    privateDir = privateDirOf(userPath(flag("from")));
   }
-  const result = await runMigratePlan({ from: flag("from"), toProfile: flag("to-profile"), toApp: flag("to-app"), mapFile: flag("map"), privateDir });
+  const result = await runMigratePlan({ from: userPath(flag("from")), toProfile: flag("to-profile"), toApp: flag("to-app"), mapFile: userPath(flag("map")), privateDir });
   for (const line of result.lines) console.log(line);
   process.exitCode = result.code;
 }

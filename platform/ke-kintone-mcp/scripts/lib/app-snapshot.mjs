@@ -3,7 +3,16 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { existsSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
+
+/** A path the user typed: relative to the current dir, or (when npm --prefix moved the cwd) to the dir npm was run from. */
+export function userPath(value) {
+  const here = path.resolve(value);
+  if (path.isAbsolute(value) || existsSync(here) || !process.env.INIT_CWD) return here;
+  const fromInit = path.resolve(process.env.INIT_CWD, value);
+  return existsSync(fromInit) ? fromInit : here;
+}
 
 export const SNAPSHOT_CONCURRENCY = 4;
 export const MAX_BACKUP_RECORDS = 10_000;
@@ -240,9 +249,23 @@ const dropFileKeys = (value) => {
   if (value === null || typeof value !== "object") return value;
   return Object.fromEntries(Object.entries(value).filter(([key]) => key !== "fileKey").map(([key, item]) => [key, dropFileKeys(item)]));
 };
+/** Kintone does not keep the order of lookup fieldMappings: sort them by field (also inside SUBTABLE) before comparing. */
+export function sortLookupMappings(properties) {
+  const result = {};
+  for (const [code, property] of Object.entries(properties ?? {})) {
+    let next = property;
+    if (Array.isArray(property?.lookup?.fieldMappings)) {
+      next = { ...next, lookup: { ...property.lookup, fieldMappings: [...property.lookup.fieldMappings].sort((a, b) => String(a?.field).localeCompare(String(b?.field))) } };
+    }
+    if (property?.fields && typeof property.fields === "object") next = { ...next, fields: sortLookupMappings(property.fields) };
+    result[code] = next;
+  }
+  return result;
+}
 const strip = (value, file) => {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return value;
   const { revision: _revision, ...rest } = value;
+  if (file === "form-fields.json" && rest.properties) return { ...rest, properties: sortLookupMappings(rest.properties) };
   return file === "customization.json" ? dropFileKeys(rest) : rest;
 };
 const MAX_CHANGED_KEYS = 10;

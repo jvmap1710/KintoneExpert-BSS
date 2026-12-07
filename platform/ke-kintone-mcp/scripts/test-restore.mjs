@@ -6,8 +6,8 @@ import os from "node:os";
 import path from "node:path";
 import { bootstrapState } from "../../../scripts/lib/project-state.mjs";
 import { buildAuthorizationRecord } from "./lib/authorization-record.mjs";
-import { applyRestore, planRestore, restoreApp, RESTORE_ORDER } from "./lib/app-state-apply.mjs";
-import { SNAPSHOT_AREAS, areaRoute, loadSnapshot, takeSnapshot } from "./lib/app-snapshot.mjs";
+import { applyRestore, matchesExpect, planRestore, restoreApp, RESTORE_ORDER } from "./lib/app-state-apply.mjs";
+import { SNAPSHOT_AREAS, areaRoute, diffAreas, loadSnapshot, takeSnapshot, userPath } from "./lib/app-snapshot.mjs";
 import { createKintoneRestClient, loadMutationAuthorization } from "./lib/kintone-rest.mjs";
 
 const origin = "https://fixture-tenant.example";
@@ -402,6 +402,33 @@ const richDesired = () => {
   const bare = createKintoneRestClient({ env, fetchImpl: async () => reply(200, {}) });
   await assert.rejects(bare.request("/k/v1/preview/app/views.json", { method: "PUT", body: { app: "130" } }), /read-only by default/u);
   ok("without a ticket the REST client cannot write");
+}
+
+// Live drill 2026-12-07: Kintone returns lookup fieldMappings in another order than staged.
+{
+  const lookupField = (order) => ({ Lines: { type: "SUBTABLE", code: "Lines", fields: { Code: { type: "SINGLE_LINE_TEXT", code: "Code", lookup: {
+    relatedApp: { app: "1793" }, relatedKeyField: "code", lookupPickerFields: ["code", "name"],
+    fieldMappings: order.map((field) => ({ field, relatedField: `src_${field}` })) } } } } });
+  const staged = lookupField(["name", "category", "price"]);
+  const readBack = lookupField(["category", "price", "name"]);
+  assert.ok(matchesExpect({ kind: "fields", absent: [], present: staged }, { properties: readBack }), "read-back with reordered fieldMappings matches");
+  const changed = lookupField(["name", "category"]);
+  assert.ok(!matchesExpect({ kind: "fields", absent: [], present: staged }, { properties: changed }), "a missing mapping is still a mismatch");
+  const snapshotFields = (properties) => ({ "form-fields.json": { revision: "3", properties } });
+  assert.equal(diffAreas(snapshotFields(staged), snapshotFields(readBack)).areas["form-fields.json"].changed.length, 0, "app:diff ignores fieldMappings order");
+  assert.equal(planRestore({ snapshot: snapshotOf(snapshotFields(staged)), current: snapshotFields(readBack) }).steps.length, 0, "no update step for reordered mappings");
+  ok("lookup fieldMappings order is ignored by read-back, diff and plan");
+}
+// userPath: relative paths work after npm --prefix moved the cwd (INIT_CWD = where npm was run).
+{
+  const saved = process.env.INIT_CWD;
+  const base = path.join(tmp, "init-cwd");
+  await mkdir(path.join(base, "projects", "x"), { recursive: true });
+  process.env.INIT_CWD = base;
+  assert.equal(userPath(path.join("projects", "x")), path.join(base, "projects", "x"));
+  assert.equal(userPath(path.join(tmp, "abs")), path.join(tmp, "abs"), "absolute path is kept");
+  if (saved === undefined) delete process.env.INIT_CWD; else process.env.INIT_CWD = saved;
+  ok("userPath resolves relative --snapshot/--from against INIT_CWD when not found in cwd");
 }
 
 await rm(tmp, { recursive: true, force: true });

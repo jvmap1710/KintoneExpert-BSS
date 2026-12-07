@@ -16,7 +16,7 @@ import { checkBaselineBeforeAuthorization } from "./lib/authorization-preflight.
 import { argumentList, assertAuthorizationFileName, assertKnownFlags } from "./lib/cli-args.mjs";
 import { MCP_CHANGE_OPERATION, TICKET_DEFAULT_HOURS, expandTicketTools, recordsBackupProblem } from "./lib/access-policy.mjs";
 import { appendAudit } from "../../../scripts/lib/audit-log.mjs";
-import { checkpointForTicket, loadSnapshot, snapshotLine } from "./lib/app-snapshot.mjs";
+import { checkpointForTicket, loadSnapshot, snapshotLine, userPath } from "./lib/app-snapshot.mjs";
 
 const DEPLOY_LIKE = ["app.deploy", "app.revert"];
 
@@ -156,7 +156,7 @@ async function main() {
   } else if (operation === "app.restore") {
     // Binds the exact snapshot (manifest sha256). On production, first checkpoint the live App so the restore can be undone.
     if (!argument("snapshot")) throw new Error("--snapshot <dir> is required for app.restore.");
-    const snapshot = await loadSnapshot(path.resolve(argument("snapshot"))); // throws when a file hash does not match
+    const snapshot = await loadSnapshot(userPath(argument("snapshot"))); // throws when a file hash does not match
     if (snapshot.manifest.source !== "migrate" && String(snapshot.manifest.app) !== String(appId)) {
       throw new Error(`Snapshot is for App ${snapshot.manifest.app}, not --app ${appId}.`);
     }
