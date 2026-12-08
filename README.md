@@ -33,6 +33,8 @@ Mở terminal tại thư mục muốn cài KE và chạy:
 npx github:jvmap1710/KintoneExpert-BSS#v1.1.1 install
 ```
 
+`install --yes` bỏ qua câu hỏi và dùng ngôn ngữ mặc định (English). Muốn đổi, thêm `--chat-language <ngôn ngữ>` và `--document-languages <danh sách>`, sửa `.codex/ke-preferences.toml`, hoặc chạy không kèm `--yes` để được hỏi.
+
 Nâng một Kit đã cài mà vẫn giữ cấu hình và project:
 
 ```powershell

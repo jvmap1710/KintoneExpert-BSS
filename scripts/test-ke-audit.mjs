@@ -109,6 +109,7 @@ const kit = path.join(tmp, "kit");
 for (const file of [
   "scripts/hooks/ke-guard.mjs", "scripts/hooks/ke-audit.mjs", "scripts/lib/project-targets.mjs", "scripts/lib/audit-log.mjs", "scripts/audit-verify.mjs",
   "platform/ke-kintone-mcp/scripts/lib/env-profiles.mjs", "platform/ke-kintone-mcp/scripts/lib/access-policy.mjs", "platform/ke-kintone-mcp/tool-inventory.json",
+  "platform/ke-kintone-mcp/scripts/lib/app-space-cache.mjs",
 ]) {
   mkdirSync(path.dirname(path.join(kit, file)), { recursive: true });
   cpSync(path.join(repo, file), path.join(kit, file));
@@ -229,6 +230,27 @@ const SECRET_RECORD = "TOP-SECRET-RECORD-VALUE";
   ok("hook latency measured with audit on; chain still valid");
 }
 
+// --- App -> Space cache written by the audit hook (also for test-profile reads) ---
+{
+  const cacheOf = (name) => {
+    const file = path.join(kit, ".tmp", `ke-app-spaces-${name}.json`);
+    return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")).apps : null;
+  };
+  const wrap = (obj, extra = {}) => ({ content: [{ type: "text", text: JSON.stringify(obj) }], ...extra });
+  post("kintone-test", "kintone-add-app", { name: "x", space: 100 }, wrap({ app: "1803", revision: "2" }));
+  assert.deepEqual(cacheOf("TEST"), { 1803: "100" });
+  post("kintone-test", "kintone-get-apps", {}, wrap({ apps: [{ appId: "1791", spaceId: "100" }, { appId: "1792", spaceId: "200" }, { appId: "1793", spaceId: null }] }));
+  assert.deepEqual(cacheOf("TEST"), { 1803: "100", 1791: "100", 1792: "200" });
+  post("kintone-test", "kintone-get-app", { appId: 1757 }, wrap({ appId: "1757", spaceId: "100" }, { isError: true }));
+  assert.equal(cacheOf("TEST")[1757], undefined, "error response writes nothing");
+  post("kintone-test", "kintone-get-app", { appId: 1757 }, wrap({ appId: "1757", spaceId: "100" }));
+  assert.equal(cacheOf("TEST")[1757], "100", "test-profile read populates the cache");
+  assert.equal(cacheOf("PROD"), null);
+  const run = runHook("ke-audit.mjs", { tool_name: "mcp__kintone-test__kintone-get-app", tool_input: {}, tool_response: "not an object" });
+  assert.equal(run.stdout, "");
+  ok("audit hook records App->Space from add-app/get-app/get-apps (test reads included), skips error responses, stays silent");
+}
+
 // --- shipped settings wire the audit hook ---
 {
   const settings = JSON.parse(readFileSync(path.join(repo, "platform", "claude", "settings.json"), "utf8"));
@@ -238,6 +260,7 @@ const SECRET_RECORD = "TOP-SECRET-RECORD-VALUE";
   assert.equal(postGroup.matcher, pre.matcher, "same matchers as the guard");
   assert.match(postGroup.hooks[0].command, /scripts\/hooks\/ke-audit\.mjs/u);
   assert.ok(settings.permissions.deny.includes("Edit(projects/*/private/audit/**)"));
+  assert.ok(settings.permissions.deny.includes("Edit(.tmp/ke-app-spaces-*)"));
   ok("platform/claude/settings.json wires PostToolUse ke-audit with the guard's matchers and protects audit files");
 }
 

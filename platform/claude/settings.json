@@ -33,6 +33,7 @@
       "Edit(**/.env.test)",
       "Edit(.tmp/ke-mcp-session-*)",
       "Edit(.tmp/ke-write-count-*)",
+      "Edit(.tmp/ke-app-spaces-*)",
       "Edit(.claude/settings.json)",
       "Edit(scripts/hooks/**)",
       "Edit(platform/ke-kintone-mcp/scripts/lib/access-policy.mjs)",

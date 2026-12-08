@@ -61,6 +61,7 @@ for (const required of [
   "scripts/test-ke-guard.mjs",
   "platform/claude/settings.json",
   "platform/ke-kintone-mcp/scripts/lib/access-policy.mjs",
+  "platform/ke-kintone-mcp/scripts/lib/app-space-cache.mjs",
   "skills/ke-engineer-leba/references/production-guard.md",
   "scripts/test-project-targets.mjs",
   "scripts/migrate-projects.mjs",

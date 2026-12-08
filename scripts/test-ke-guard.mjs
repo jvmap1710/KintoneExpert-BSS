@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
 import { LEVELS, levelAtLeast, parseProfiles, profileFingerprint } from "../platform/ke-kintone-mcp/scripts/lib/env-profiles.mjs";
 import { buildAuthorizationRecord } from "../platform/ke-kintone-mcp/scripts/lib/authorization-record.mjs";
+import { extractAppSpaces } from "../platform/ke-kintone-mcp/scripts/lib/app-space-cache.mjs";
 import {
   DELETE_TOOLS, TOOL_NAMES, TOOL_POLICY, WRITE_TOOLS, decide, decideRest, expandTicketTools,
 } from "../platform/ke-kintone-mcp/scripts/lib/access-policy.mjs";
@@ -105,7 +106,7 @@ const kit = path.join(tmp, "kit");
 for (const file of [
   "scripts/hooks/ke-guard.mjs", "scripts/lib/project-targets.mjs", "scripts/lib/audit-log.mjs",
   "platform/ke-kintone-mcp/scripts/lib/env-profiles.mjs", "platform/ke-kintone-mcp/scripts/lib/access-policy.mjs",
-  "platform/ke-kintone-mcp/tool-inventory.json",
+  "platform/ke-kintone-mcp/tool-inventory.json", "platform/ke-kintone-mcp/scripts/lib/app-space-cache.mjs",
 ]) {
   mkdirSync(path.dirname(path.join(kit, file)), { recursive: true });
   cpSync(path.join(repo, file), path.join(kit, file));
@@ -319,6 +320,52 @@ assert.equal(prod("kintone-get-records", { app: 1 }).allow, false);
 writeEnv(ENV_TEXT);
 ok("invalid .env / internal error -> deny");
 
+// Space-level access applies to Apps the Kit has seen in that Space (.tmp/ke-app-spaces-<PROFILE>.json).
+{
+  const spaceEnv = `${ENV_TEXT}KE_ENV_TEST_SPACES=100:deploy\n`.replace("KE_ENV_TEST_ACCESS=deploy", "KE_ENV_TEST_ACCESS=read")
+    .replace("KE_ENV_PROD_APPS=", "KE_ENV_PROD_SPACES=100:deploy\nKE_ENV_PROD_APPS=");
+  writeEnv(spaceEnv);
+  writeSessions(parseProfiles(parseEnv(spaceEnv)).profiles);
+  const cacheFile = (name) => `.tmp/ke-app-spaces-${name}.json`;
+  const edit = (app) => call("kintone-test", "kintone-add-form-fields", { app, properties: {} }, "sp");
+  writeKit(cacheFile("TEST"), JSON.stringify({ apps: { 1803: "100" } }));
+  assert.equal(edit(1803).allow, true, "App in a declared Space inherits the Space level");
+  const other = edit(1757);
+  denies(other, /KE_ENV_TEST_APPS.*SPACES|SPACES/u, "App not in cache stays read");
+  assert.match(other.reason, /KE_ENV_TEST_APPS/u);
+  writeKit(cacheFile("TEST"), JSON.stringify({ apps: { 1757: "200" } }));
+  assert.equal(edit(1757).allow, false, "cached Space that is not declared gives no elevation");
+  writeKit(cacheFile("TEST"), "{not json");
+  assert.equal(edit(1803).allow, false, "corrupt cache -> no elevation, no crash");
+  writeKit(cacheFile("TEST"), JSON.stringify({ apps: { 1803: "100" } }));
+  writeKit(cacheFile("PROD"), JSON.stringify({ apps: { 1804: "100" } }));
+  setProject(DEFAULT_ROWS);
+  writeTicket("ticket-a");
+  const prodSpace = prod("kintone-update-form-fields", { app: 1804, properties: {} }, "sp");
+  assert.equal(prodSpace.allow, false, "production Space level still needs project row + ticket");
+  assert.doesNotMatch(prodSpace.reason, /quyền/u, "level passes; the ticket rules deny");
+  rmSync(path.join(kit, cacheFile("TEST")));
+  rmSync(path.join(kit, cacheFile("PROD")));
+  writeEnv(ENV_TEXT);
+  writeSessions(parsedKit);
+  ok("Space level applies to cached Apps; unknown/undeclared/corrupt cache -> no elevation; production keeps ticket rules");
+
+  const wrap = (obj) => ({ content: [{ type: "text", text: JSON.stringify(obj) }] });
+  const apps = { apps: [{ appId: "1791", spaceId: "100" }, { appId: "5", spaceId: null }, { appId: "x", spaceId: "1" }] };
+  const want = [{ app: "1791", space: "100" }];
+  assert.deepEqual(extractAppSpaces("kintone-get-apps", {}, wrap(apps)), want);
+  assert.deepEqual(extractAppSpaces("kintone-get-apps", {}, { structuredContent: apps }), want);
+  assert.deepEqual(extractAppSpaces("kintone-get-apps", {}, apps), want);
+  assert.deepEqual(extractAppSpaces("kintone-get-app", {}, wrap({ appId: "7", spaceId: "9" })), [{ app: "7", space: "9" }]);
+  assert.deepEqual(extractAppSpaces("kintone-add-app", { space: 100 }, wrap({ app: "1803", revision: "2" })), [{ app: "1803", space: "100" }]);
+  assert.deepEqual(extractAppSpaces("kintone-add-app", {}, wrap({ app: "1803" })), []);
+  assert.deepEqual(extractAppSpaces("kintone-get-app", {}, { isError: true, ...wrap({ appId: "7", spaceId: "9" }) }), []);
+  assert.deepEqual(extractAppSpaces("kintone-get-app", {}, { content: [{ type: "text", text: "boom" }] }), []);
+  assert.deepEqual(extractAppSpaces("kintone-get-records", {}, wrap({ appId: "7", spaceId: "9" })), []);
+  assert.deepEqual(extractAppSpaces("kintone-get-app", {}, null), []);
+  ok("extractAppSpaces handles structuredContent / text JSON / plain object and ignores errors, null Space, bad ids");
+}
+
 // REST helpers share the policy.
 const restProd = parsedKit.PROD;
 assert.equal(decideRest({ profile: restProd, operation: "views.stage", environment: "production", app: "120" }).allow, true);
@@ -329,6 +376,19 @@ assert.equal(decideRest({ profile: restProd, operation: "app.deploy", environmen
 assert.equal(decideRest({ profile: restProd, operation: "plugin.install", environment: "production" }).allow, false, "tenant-level needs default deploy");
 assert.equal(decideRest({ profile: null, operation: "views.stage", environment: "production", app: "1" }).allow, true, "legacy");
 ok("REST helpers use the same level/role policy");
+{
+  const spaceProfile = parseProfiles(parseEnv(`${cred("TEST")}KE_ENV_TEST_BASE_URL=https://fixture-test.example
+KE_ENV_TEST_ROLE=test
+KE_ENV_TEST_ACCESS=read
+KE_ENV_TEST_SPACES=100:deploy
+`)).profiles.TEST;
+  const appSpaces = new Map([["1803", "100"]]);
+  const rest = (app, spaces) => decideRest({ profile: spaceProfile, operation: "app.deploy", environment: "test", apps: [app], appSpaces: spaces }).allow;
+  assert.equal(rest("1803", appSpaces), true, "cached App in a deploy Space");
+  assert.equal(rest("1757", appSpaces), false, "App not in cache");
+  assert.equal(rest("1803", undefined), false, "no cache -> no elevation");
+  ok("decideRest applies Space level through appSpaces");
+}
 
 // Sample deny messages and latency (50 spawned runs each).
 const samples = {

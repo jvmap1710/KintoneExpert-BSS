@@ -40,8 +40,12 @@ async function main() {
   }
   const production = profile?.role === "production";
   const write = isKintone && policy.isWriteTool(tool, input);
-  if (!production && !write) return; // test-profile reads are not logged
   const response = event.tool_response;
+  if (isKintone && profile) {
+    const cache = await lib("platform/ke-kintone-mcp/scripts/lib/app-space-cache.mjs");
+    cache.recordAppSpaces(cache.appSpaceCacheFile(root, profile.name), cache.extractAppSpaces(tool, input, response));
+  }
+  if (!production && !write) return; // test-profile reads are not logged
   const failed = response?.isError === true || response?.is_error === true || response?.success === false;
   const info = policy.TOOL_POLICY[tool];
   let apps = [];

@@ -188,8 +188,9 @@ function projectMismatch(targets, apps, profile, slug) {
  *  inventory Map(name -> {readOnlyHint}) or null
  *  loadProject() -> { slug, targets } | null   loadTickets(slug) -> record[]   (lazy, production writes only)
  *  writeCount writes already counted this session for this profile
+ *  appSpaces  Map(appId -> spaceId) the Kit has seen via MCP (app-space-cache.mjs); lets Space-level access apply to those Apps
  */
-export function decide({ profile, session, tool, input, inventory = null, loadProject, loadTickets, writeCount = 0, now = Date.now() }) {
+export function decide({ profile, session, tool, input, inventory = null, loadProject, loadTickets, writeCount = 0, now = Date.now(), appSpaces = new Map() }) {
   const entry = TOOL_POLICY[tool];
   if (!entry) return deny(`Tool lạ "${String(tool).slice(0, 60)}" (unknown tool) bị chặn. Review policy trước: platform/ke-kintone-mcp/scripts/lib/access-policy.mjs`);
   const production = profile.role === "production";
@@ -226,13 +227,13 @@ export function decide({ profile, session, tool, input, inventory = null, loadPr
   }
 
   const checks = [
-    ...apps.ids.map((app) => ({ what: `app ${app}`, level: resolveAccess(profile, { app }) })),
+    ...apps.ids.map((app) => ({ what: `app ${app}`, level: resolveAccess(profile, { app, space: appSpaces.get(app) }) })),
     ...spaces.ids.map((space) => ({ what: `space ${space}`, level: resolveAccess(profile, { space }) })),
   ];
   if (!checks.length) checks.push({ what: "môi trường", level: resolveAccess(profile, {}) });
   for (const check of checks) {
     if (!levelAtLeast(check.level, need)) {
-      return blocked(`${label(profile)} chỉ có quyền ${check.level} với ${check.what}, cần ${need}. Không tự nâng quyền: hỏi anh sửa KE_ENV_${profile.name}_APPS rồi restart session.`);
+      return blocked(`${label(profile)} chỉ có quyền ${check.level} với ${check.what}, cần ${need}. Không tự nâng quyền: hỏi anh sửa KE_ENV_${profile.name}_APPS (hoặc _SPACES: chỉ áp khi Kit đã thấy App qua MCP, tạo hoặc đọc) rồi restart session.`);
     }
   }
 
@@ -262,7 +263,7 @@ export function decide({ profile, session, tool, input, inventory = null, loadPr
 const REST_NEED = { "app.deploy": "deploy", "plugin.install": "deploy", "app.restore-delete": "delete" };
 const roleOfEnvironment = (environment) => (environment === "production" ? "production" : "test");
 
-export function decideRest({ profile, operation, environment, app = null, apps = [] }) {
+export function decideRest({ profile, operation, environment, app = null, apps = [], appSpaces = new Map() }) {
   if (!profile) return { allow: true, reason: "legacy" };
   if (roleOfEnvironment(environment) !== profile.role) {
     return deny(`Môi trường ${String(environment).slice(0, 20)} không khớp profile ${label(profile)}: dùng đúng --profile/--environment.`);
@@ -270,7 +271,7 @@ export function decideRest({ profile, operation, environment, app = null, apps =
   const need = REST_NEED[operation] ?? "edit";
   const targets = [...(app === null || app === undefined ? [] : [app]), ...apps].map(String);
   const checks = targets.length
-    ? targets.map((id) => ({ what: `app ${id}`, level: resolveAccess(profile, { app: id }) }))
+    ? targets.map((id) => ({ what: `app ${id}`, level: resolveAccess(profile, { app: id, space: appSpaces.get(id) }) }))
     : [{ what: "môi trường", level: resolveAccess(profile, {}) }];
   for (const check of checks) {
     if (!levelAtLeast(check.level, need)) {

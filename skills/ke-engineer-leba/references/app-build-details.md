@@ -105,7 +105,7 @@ the rest. Report the failing field and cause rather than retrying blindly.
 
 ## Lookup filters do not enforce data integrity
 
-A lookup's filter only limits what the picker shows. API/import writes can
+A lookup's filter (`filterCond`) only limits what the picker shows in the UI. API/import writes can
 bypass it, and so can JavaScript or plug-in rules. During design ask whether
 server-side enforcement (e.g. validation on import, restricted API token
 permissions, a process-level check) is needed, and record the decision.

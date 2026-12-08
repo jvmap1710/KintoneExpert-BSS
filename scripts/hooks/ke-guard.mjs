@@ -88,8 +88,10 @@ async function main() {
   const counterFile = path.join(root, ".tmp", `ke-write-count-${sessionId}.json`);
   const counts = profile.maxWrites === null ? {} : readJson(counterFile)?.counts ?? {};
   const { parseEnvironmentTargets } = await lib("scripts/lib/project-targets.mjs");
+  const { appSpaceCacheFile, readAppSpaces } = await lib("platform/ke-kintone-mcp/scripts/lib/app-space-cache.mjs");
   const verdict = policy.decide({
     profile, session, tool, input: event.tool_input, inventory,
+    appSpaces: readAppSpaces(appSpaceCacheFile(root, profile.name)),
     writeCount: Number(counts[profile.name]) || 0,
     loadProject: () => {
       const slug = readJson(path.join(root, ".codex", "ke-active-project.json"))?.activeProject;

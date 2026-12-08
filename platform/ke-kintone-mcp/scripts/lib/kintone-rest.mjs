@@ -12,6 +12,7 @@ import {
 } from "./app-settings-stage.mjs";
 import { ProfileError, applyProfile, parseProfiles, selectProfile } from "./env-profiles.mjs";
 import { MCP_CHANGE_OPERATION, decideRest } from "./access-policy.mjs";
+import { appSpaceCacheFile, readAppSpaces } from "./app-space-cache.mjs";
 import { ACL_KINDS, aclKindForOperation, assertAclMutation, validateAclLimits } from "./acl-stage.mjs";
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../");
@@ -658,15 +659,16 @@ export async function loadMutationAuthorization({
   const limits = deepFreeze(validateLimits(authorization, operation));
   // Same access policy as the MCP hook: the profile (from .env) must match the environment and hold the level.
   const accessProfile = await loadAccessProfile({ root, envFilePath, profile });
+  const appSpaces = accessProfile ? readAppSpaces(appSpaceCacheFile(canonicalRepositoryRoot, accessProfile.name)) : undefined;
   if (operation !== MCP_CHANGE_OPERATION) {
     const access = decideRest({
-      profile: accessProfile, operation, environment, app: appId, apps: DEPLOY_LIKE.has(operation) ? limits.apps : [],
+      profile: accessProfile, operation, environment, app: appId, apps: DEPLOY_LIKE.has(operation) ? limits.apps : [], appSpaces,
     });
     if (!access.allow) throw new Error(access.reason);
   }
   if (operation === "app.restore" && limits.allowFieldDelete && environment === "production") {
     // Deleting fields is a delete-level action: the profile must hold `delete` on that App.
-    const access = decideRest({ profile: accessProfile, operation: "app.restore-delete", environment, app: appId });
+    const access = decideRest({ profile: accessProfile, operation: "app.restore-delete", environment, app: appId, appSpaces });
     if (!access.allow) throw new Error(access.reason);
   }
   const context = Object.freeze({
@@ -979,6 +981,7 @@ async function authorizeMutation({ context, endpoint, method, body, actingUser }
     environment: context.environment,
     app: context.app,
     apps: DEPLOY_LIKE.has(context.operation) ? context.limits.apps : [],
+    appSpaces: state.accessProfile ? readAppSpaces(appSpaceCacheFile(state.root, state.accessProfile.name)) : undefined,
   });
   if (!access.allow) throw new Error(access.reason);
   const apiRoot = context.guestSpace
