@@ -9,9 +9,10 @@ import { areaRoute, customizationFileEntries, diffAreas, downloadCustomizationFi
 export const SYSTEM_FIELD_TYPES = Object.freeze([
   "RECORD_NUMBER", "CREATOR", "CREATED_TIME", "MODIFIER", "UPDATED_TIME", "STATUS", "STATUS_ASSIGNEE", "CATEGORY",
 ]);
-// Staging order (fields first, so layout/views/ACL can refer to them; actions last).
+// Staging order (fields first, so layout/views/ACL can refer to them; process management before views/reports,
+// because Kintone rejects a view that filters on Status while process management is off; actions last).
 export const RESTORE_ORDER = Object.freeze([
-  "form-fields.json", "layout.json", "general-settings.json", "views.json", "reports.json", "process-management.json",
+  "form-fields.json", "layout.json", "general-settings.json", "process-management.json", "views.json", "reports.json",
   "app-acl.json", "field-acl.json", "record-acl.json", "customization.json",
   "notifications-general.json", "notifications-per-record.json", "notifications-reminder.json", "actions.json",
 ]);

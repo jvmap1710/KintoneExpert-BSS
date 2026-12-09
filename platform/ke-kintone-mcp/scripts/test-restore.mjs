@@ -202,7 +202,9 @@ const file1 = (fileKey = "k1") => ({ fileKey, name: "a.js", contentType: "text/j
   want["notifications-general.json"].notifyToCommenter = true;
   want["notifications-per-record.json"].notifications = [{ x: 1 }];
   const all = planRestore({ snapshot: snapshotOf(want), current: now });
-  assert.deepEqual(all.steps.map((step) => step.area), RESTORE_ORDER.filter((file) => file !== "form-fields.json"), "form -> layout -> general -> views -> reports -> process -> ACL -> customization -> notifications -> actions");
+  assert.deepEqual(all.steps.map((step) => step.area), RESTORE_ORDER.filter((file) => file !== "form-fields.json"), "form -> layout -> general -> process -> views -> reports -> ACL -> customization -> notifications -> actions");
+  const areas = all.steps.map((step) => step.area);
+  assert.ok(areas.indexOf("process-management.json") < areas.indexOf("views.json"), "process management is staged before views (a Status filter needs it on)");
   const viewBody = all.steps.find((step) => step.area === "views.json").body;
   assert.deepEqual(Object.keys(viewBody), ["views"]);
   assert.ok(!("id" in viewBody.views.All), "read-only view id dropped");
