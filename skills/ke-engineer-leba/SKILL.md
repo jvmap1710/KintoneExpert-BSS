@@ -291,6 +291,7 @@ the `.env` file:
 npm --prefix platform/ke-kintone-mcp run app:url -- --app <APP_ID>
 ```
 
+When `.env` defines profiles, append `--profile <PROFILE>` (the profile you deployed with).
 For a confirmed guest-space App, append `--guest-space <SPACE_ID>`. Report the
 generated URL, App ID, environment, and deploy status together.
 

@@ -30,7 +30,7 @@ Follow `skills/ke-router/references/language-preferences.md`.
 8. After `SUCCESS`, return the exact clickable App URL derived from the
    configured `KINTONE_BASE_URL`. Use
    `npm --prefix platform/ke-kintone-mcp run app:url -- --app <APP_ID>` for a
-   normal App, or add `--guest-space <SPACE_ID>` only when guest-space
+   normal App (add `--profile <NAME>` when `.env` defines profiles), or add `--guest-space <SPACE_ID>` only when guest-space
    metadata is known. Never emit `<tenant-domain>`, invent a hostname, or ask
    the user to replace a placeholder when the base URL is configured.
 

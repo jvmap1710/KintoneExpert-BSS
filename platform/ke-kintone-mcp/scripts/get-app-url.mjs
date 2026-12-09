@@ -26,7 +26,13 @@ const guestSpaceArgument = readArgument("guest-space");
 const guestSpaceId = guestSpaceArgument
   ? requirePositiveInteger(guestSpaceArgument, "Guest Space ID")
   : null;
-const effectiveConfig = await loadEffectiveConfig();
+let effectiveConfig;
+try {
+  effectiveConfig = await loadEffectiveConfig();
+} catch (error) {
+  console.error(String(error?.message ?? error));
+  process.exit(1);
+}
 reportConfigConflicts(effectiveConfig);
 const baseUrl = effectiveConfig.values.KINTONE_BASE_URL;
 
