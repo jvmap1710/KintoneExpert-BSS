@@ -245,6 +245,9 @@ const SECRET_RECORD = "TOP-SECRET-RECORD-VALUE";
   assert.equal(cacheOf("TEST")[1757], undefined, "error response writes nothing");
   post("kintone-test", "kintone-get-app", { appId: 1757 }, wrap({ appId: "1757", spaceId: "100" }));
   assert.equal(cacheOf("TEST")[1757], "100", "test-profile read populates the cache");
+  // Real Claude Code sessions deliver the MCP result as a JSON string.
+  post("kintone-test", "kintone-get-app", { appId: 1803 }, JSON.stringify({ appId: "1804", spaceId: "100" }));
+  assert.equal(cacheOf("TEST")[1804], "100", "JSON-string tool_response populates the cache");
   assert.equal(cacheOf("PROD"), null);
   const run = runHook("ke-audit.mjs", { tool_name: "mcp__kintone-test__kintone-get-app", tool_input: {}, tool_response: "not an object" });
   assert.equal(run.stdout, "");

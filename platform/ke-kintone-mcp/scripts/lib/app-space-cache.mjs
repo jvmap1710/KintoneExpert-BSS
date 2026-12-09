@@ -13,20 +13,27 @@ const idOf = (value) => {
 
 export const appSpaceCacheFile = (root, profileName) => path.join(root, ".tmp", `ke-app-spaces-${profileName}.json`);
 
-// MCP tool_response: structuredContent, JSON text in content[].text, or the object itself.
+// MCP tool_response: a JSON string (what Claude Code sends), content blocks (array or .content),
+// structuredContent, or the object itself.
+const parseObject = (text) => {
+  try {
+    const parsed = JSON.parse(text);
+    return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+  } catch { return null; }
+};
+const fromBlocks = (blocks) => {
+  for (const part of blocks) {
+    const parsed = typeof part?.text === "string" ? parseObject(part.text) : null;
+    if (parsed) return parsed;
+  }
+  return null;
+};
 function payloadOf(response) {
+  if (typeof response === "string") return parseObject(response);
+  if (Array.isArray(response)) return fromBlocks(response);
   if (response === null || typeof response !== "object") return null;
   if (response.structuredContent && typeof response.structuredContent === "object") return response.structuredContent;
-  if (Array.isArray(response.content)) {
-    for (const part of response.content) {
-      if (typeof part?.text !== "string") continue;
-      try {
-        const parsed = JSON.parse(part.text);
-        if (parsed !== null && typeof parsed === "object") return parsed;
-      } catch { /* not JSON */ }
-    }
-    return null;
-  }
+  if (Array.isArray(response.content)) return fromBlocks(response.content);
   return response;
 }
 

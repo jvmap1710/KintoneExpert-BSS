@@ -363,6 +363,11 @@ ok("invalid .env / internal error -> deny");
   assert.deepEqual(extractAppSpaces("kintone-get-app", {}, { content: [{ type: "text", text: "boom" }] }), []);
   assert.deepEqual(extractAppSpaces("kintone-get-records", {}, wrap({ appId: "7", spaceId: "9" })), []);
   assert.deepEqual(extractAppSpaces("kintone-get-app", {}, null), []);
+  // Claude Code sends MCP results as a JSON string, or as an array of content blocks.
+  assert.deepEqual(extractAppSpaces("kintone-get-app", {}, JSON.stringify({ appId: "1803", spaceId: "100" })), [{ app: "1803", space: "100" }]);
+  assert.deepEqual(extractAppSpaces("kintone-get-apps", {}, JSON.stringify(apps)), want);
+  assert.deepEqual(extractAppSpaces("kintone-get-app", {}, [{ type: "text", text: JSON.stringify({ appId: "7", spaceId: "9" }) }]), [{ app: "7", space: "9" }]);
+  assert.deepEqual(extractAppSpaces("kintone-get-app", {}, "not json"), []);
   ok("extractAppSpaces handles structuredContent / text JSON / plain object and ignores errors, null Space, bad ids");
 }
 
